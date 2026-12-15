@@ -50,6 +50,15 @@ function log(msg) {
   }
 }
 
+function switchTab(tabName) {
+  document.querySelectorAll(".tab-screen").forEach(el => {
+    el.classList.toggle("active", el.id === `tab-${tabName}`);
+  });
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+}
+
 function createGatherer(resourceType = "wood") {
   return {
     resource: resourceType,
@@ -289,6 +298,75 @@ function tick(dt) {
   render();
 }
 
+function renderScene(stepDurs) {
+  const layer = document.getElementById("workerLayer");
+  const stoneNode = document.getElementById("nodeStone");
+  if (!layer) return;
+
+  if (stoneNode) {
+    stoneNode.classList.toggle("active", state.quarryBuilt);
+  }
+
+  const base = { x: 50, y: 68 };
+  const woodNode = { x: 18, y: 72 };
+  const stoneNodePos = { x: 82, y: 72 };
+
+  // Rebuild worker elements only when count changes
+  if (layer.childElementCount !== state.gatherers.length) {
+    layer.innerHTML = state.gatherers.map((_, i) => `<div class="worker" id="worker-${i}"></div>`).join("");
+  }
+
+  state.gatherers.forEach((g, i) => {
+    const el = document.getElementById(`worker-${i}`);
+    if (!el) return;
+
+    const target = g.resource === "stone" ? stoneNodePos : woodNode;
+    const dur = stepDurs[g.step] || 1;
+    const p = Math.min(1, Math.max(0, g.elapsed / dur));
+
+    // Spread workers so they don't stack exactly
+    const spreadX = ((i % 5) - 2) * 1.6;
+    const spreadY = (Math.floor(i / 5) % 4) * 1.8;
+
+    let x = base.x;
+    let y = base.y;
+    let carrying = false;
+    let depositing = false;
+    let faceLeft = false;
+    let facingBack = false;
+
+    if (g.step === 0) {
+      // Walk to node
+      x = base.x + (target.x - base.x) * p;
+      y = base.y + (target.y - base.y) * p;
+      faceLeft = target.x < base.x;
+    } else if (g.step === 1) {
+      // Gather at node (small bob)
+      x = target.x + Math.sin((g.elapsed * 6) + i) * 1.2;
+      y = target.y + Math.abs(Math.sin((g.elapsed * 8) + i)) * -1.2;
+      faceLeft = target.x < base.x;
+    } else if (g.step === 2) {
+      // Return to base (moving up/back toward base)
+      x = target.x + (base.x - target.x) * p;
+      y = target.y + (base.y - target.y) * p;
+      carrying = true;
+      facingBack = true;
+      faceLeft = base.x > target.x;
+    } else {
+      // Turn in at base
+      x = base.x + Math.sin((g.elapsed * 10) + i) * 0.8;
+      y = base.y - 2;
+      carrying = true;
+      depositing = true;
+    }
+
+    el.className = `worker ${g.resource}${carrying ? " carrying" : ""}${depositing ? " depositing" : ""}${faceLeft ? " face-left" : ""}${facingBack ? " facing-back" : ""}`;
+    el.style.left = `${x + spreadX}%`;
+    el.style.top = `${y + spreadY}%`;
+    el.title = `Gatherer #${i + 1} (${g.resource}) - ${STEP_NAMES[g.step]}`;
+  });
+}
+
 function render() {
   const pName = PLANETS[state.planetIndex] || `Deep Sector ${state.planetIndex + 1}`;
   document.getElementById("planetName").textContent = pName;
@@ -309,7 +387,8 @@ function render() {
   document.getElementById("xpVal").textContent = Math.floor(state.xp);
   document.getElementById("tributeVal").textContent = Math.floor(state.tribute);
 
-  const durs = getStepDurations().map(d => d.toFixed(1) + "s");
+  const stepDurs = getStepDurations();
+  const durs = stepDurs.map(d => d.toFixed(1) + "s");
   document.getElementById("cycleInfo").textContent = `Loop: ${durs.join(" / ")} (+${getCarryAmount()})`;
 
   document.getElementById("buyGathererBtn").disabled =
@@ -331,24 +410,8 @@ function render() {
   stoneBtn.disabled = !state.quarryBuilt;
   stoneBtn.firstChild.textContent = state.splitStone ? "Assign: Split Wood/Stone" : "Assign: Wood Only";
 
-  // Gatherer list
-  const list = document.getElementById("gathererList");
-  const stepDurs = getStepDurations();
-  list.innerHTML = state.gatherers.map((g, i) => {
-    const pct = Math.min(100, (g.elapsed / stepDurs[g.step]) * 100);
-    const resLabel = g.resource === "stone" ? "Stone" : "Wood";
-    return `
-      <div class="g-row">
-        <div class="g-top">
-          <span>Gatherer #${i + 1} (${resLabel})</span>
-          <span>Step ${g.step + 1}/4: ${STEP_NAMES[g.step]}</span>
-        </div>
-        <div class="progress-wrap">
-          <div class="progress-bar" style="width:${pct}%"></div>
-        </div>
-      </div>
-    `;
-  }).join("");
+  // Planet scene: animate workers
+  renderScene(stepDurs);
 
   // Combat UI
   document.getElementById("fighterCount").textContent = state.fighters;

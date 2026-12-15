@@ -37,135 +37,197 @@
     </div>
   </header>
 
-  <div class="container">
-    <!-- Base & Expansion -->
-    <div class="card">
-      <div class="card-title">
-        <span>Colony &amp; Extraction</span>
-        <span class="sub" id="cycleInfo">Loop: 3s / 3s / 3s / 1s</span>
-      </div>
-      <div class="btn-grid">
-        <button id="buyGathererBtn" onclick="buyGatherer()">
-          + Gatherer
-          <span class="btn-cost" id="gathererCostText">30 Wood • Cap 10/base</span>
-        </button>
-        <button id="buyBaseBtn" onclick="buyBase()">
-          + Mining Base
-          <span class="btn-cost" id="baseCostText">300 Wood (+10 cap)</span>
-        </button>
-        <button id="buildQuarryBtn" onclick="buildQuarry()">
-          Build Quarry
-          <span class="btn-cost" id="quarryCostText">80 Wood (Unlocks Stone &amp; Fighters)</span>
-        </button>
-        <button id="toggleStoneBtn" onclick="toggleStoneGatherers()" disabled>
-          Assign: Wood Only
-          <span class="btn-cost" id="stoneAssignText">Tap to split gatherers to Stone</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Live Gatherer Loop -->
-    <div class="card">
-      <div class="card-title">
-        <span>Gatherer Loop (4-Step Cycle)</span>
-        <span class="sub">Walk → Gather → Return → Deposit</span>
-      </div>
-      <div class="gatherer-list" id="gathererList"></div>
-    </div>
-
-    <!-- Resistance & Combat -->
-    <div class="card">
-      <div class="card-title">
-        <span>Planetary Resistance</span>
-        <span class="sub" id="combatModeText">Requires Quarry + Fighters</span>
-      </div>
-      <div class="combat-box">
-        <div class="stat-pill">
-          <div>Fighters: <strong id="fighterCount">0</strong> (ATK <span id="fighterAtk">4</span>)</div>
-          <div class="sub">Creation &amp; loss grant XP</div>
+  <main class="container">
+    <!-- PLANET TAB (animated gather loop) -->
+    <section class="tab-screen active" id="tab-planet">
+      <div class="card">
+        <div class="card-title">
+          <span>Planet Surface</span>
+          <span class="sub" id="cycleInfo">Loop: 3s / 3s / 3s / 1s</span>
         </div>
-        <div class="stat-pill">
-          <div>Enemy HP: <strong class="c-danger" id="enemyHpText">120 / 120</strong></div>
-          <div class="progress-wrap">
-            <div class="progress-bar enemy" id="enemyBar"></div>
+        <div class="scene" id="scene">
+          <div class="scene-sky">
+            <div class="star s1"></div><div class="star s2"></div><div class="star s3"></div>
+          </div>
+          <div class="scene-ground"></div>
+
+          <!-- Nodes -->
+          <div class="node node-wood" id="nodeWood">
+            <div class="node-icon bushes">
+              <span class="bush b1"></span><span class="bush b2"></span><span class="bush b3"></span>
+            </div>
+            <div class="node-label">Wood</div>
+          </div>
+
+          <div class="node node-stone" id="nodeStone">
+            <div class="node-icon rocks">
+              <span class="rock r1"></span><span class="rock r2"></span><span class="rock r3"></span>
+            </div>
+            <div class="node-label">Stone</div>
+          </div>
+
+          <!-- Base -->
+          <div class="base-structure" id="baseStructure">
+            <img src="assets/base.png" alt="Base" class="base-image" />
+            <div class="base-label">Base</div>
+          </div>
+
+          <!-- Workers injected by JS -->
+          <div id="workerLayer"></div>
+        </div>
+        <div class="scene-legend">
+          <span><span class="dot wood"></span>Wood gatherer</span>
+          <span><span class="dot stone"></span>Stone gatherer</span>
+          <span class="sub" id="sceneHint">Workers walk, gather, return, and deposit automatically.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLONY TAB -->
+    <section class="tab-screen" id="tab-colony">
+      <div class="card">
+        <div class="card-title">
+          <span>Colony &amp; Extraction</span>
+          <span class="sub">Build your operation</span>
+        </div>
+        <div class="btn-grid">
+          <button id="buyGathererBtn" onclick="buyGatherer()">
+            + Gatherer
+            <span class="btn-cost" id="gathererCostText">30 Wood • Cap 10/base</span>
+          </button>
+          <button id="buyBaseBtn" onclick="buyBase()">
+            + Mining Base
+            <span class="btn-cost" id="baseCostText">300 Wood (+10 cap)</span>
+          </button>
+          <button id="buildQuarryBtn" onclick="buildQuarry()">
+            Build Quarry
+            <span class="btn-cost" id="quarryCostText">80 Wood (Unlocks Stone &amp; Fighters)</span>
+          </button>
+          <button id="toggleStoneBtn" onclick="toggleStoneGatherers()" disabled>
+            Assign: Wood Only
+            <span class="btn-cost" id="stoneAssignText">Tap to split gatherers to Stone</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMBAT TAB -->
+    <section class="tab-screen" id="tab-combat">
+      <div class="card">
+        <div class="card-title">
+          <span>Planetary Resistance</span>
+          <span class="sub" id="combatModeText">Requires Quarry + Fighters</span>
+        </div>
+        <div class="combat-box">
+          <div class="stat-pill">
+            <div>Fighters: <strong id="fighterCount">0</strong> (ATK <span id="fighterAtk">4</span>)</div>
+            <div class="sub">Creation &amp; loss grant XP</div>
+          </div>
+          <div class="stat-pill">
+            <div>Enemy HP: <strong class="c-danger" id="enemyHpText">120 / 120</strong></div>
+            <div class="progress-wrap">
+              <div class="progress-bar enemy" id="enemyBar"></div>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="btn-grid">
-        <button id="buildFighterBtn" onclick="buildFighter()" disabled>
-          + Fighter
-          <span class="btn-cost" id="fighterCostText">25 Stone • +5 XP on build</span>
-        </button>
-        <button id="toggleCombatBtn" onclick="toggleCombat()" disabled>
-          Engage Resistance: OFF
-          <span class="btn-cost">Skirmishes tick every 1s</span>
-        </button>
-      </div>
-      <div class="progress-wrap" style="margin-top: 10px;">
-        <div class="progress-bar tribute" id="tributeBar"></div>
-      </div>
-      <div class="sub" style="margin-top: 4px;" id="tributeTimerText">
-        Conquer planet to earn Tribute every 60s.
-      </div>
-    </div>
-
-    <!-- Skill Tree & Tribute / Prestige -->
-    <div class="card">
-      <div class="card-title">
-        <span>XP Skill Tree</span>
-        <span class="sub">Persists across planets</span>
-      </div>
-
-      <div class="skill-row">
-        <div>
-          <strong>Thruster Logistics</strong> <span class="sub">(Lv <span id="lvlLog">0</span>)</span><br />
-          <span class="sub">Reduces walk/return/turn-in times by 10% each.</span>
+        <div class="btn-grid">
+          <button id="buildFighterBtn" onclick="buildFighter()" disabled>
+            + Fighter
+            <span class="btn-cost" id="fighterCostText">25 Stone • +5 XP on build</span>
+          </button>
+          <button id="toggleCombatBtn" onclick="toggleCombat()" disabled>
+            Engage Resistance: OFF
+            <span class="btn-cost">Skirmishes tick every 1s</span>
+          </button>
         </div>
-        <button id="skillLogBtn" onclick="buySkill('logistics')">Upgrade (20 XP)</button>
-      </div>
-
-      <div class="skill-row">
-        <div>
-          <strong>Heavy Yield</strong> <span class="sub">(Lv <span id="lvlInd">0</span>)</span><br />
-          <span class="sub">+1 resource per gather trip &amp; -10% gather time.</span>
+        <div class="progress-wrap" style="margin-top: 10px;">
+          <div class="progress-bar tribute" id="tributeBar"></div>
         </div>
-        <button id="skillIndBtn" onclick="buySkill('industry')">Upgrade (25 XP)</button>
-      </div>
-
-      <div class="skill-row">
-        <div>
-          <strong>Shock Doctrine</strong> <span class="sub">(Lv <span id="lvlCom">0</span>)</span><br />
-          <span class="sub">+3 Fighter ATK &amp; +25% XP from combat/units.</span>
+        <div class="sub" style="margin-top: 4px;" id="tributeTimerText">
+          Conquer planet to earn Tribute every 60s.
         </div>
-        <button id="skillComBtn" onclick="buySkill('combat')">Upgrade (25 XP)</button>
       </div>
+    </section>
 
-      <div class="card-title" style="margin-top: 12px;">
-        <span>Tribute Automation &amp; Planet Prestige</span>
-      </div>
-      <div class="btn-grid">
-        <button id="autoGathererBtn" onclick="buyAutoGatherer()">
-          Auto-Gatherer
-          <span class="btn-cost" id="autoGathererCost">1 Tribute (Buys when affordable)</span>
+    <!-- SKILLS TAB -->
+    <section class="tab-screen" id="tab-skills">
+      <div class="card">
+        <div class="card-title">
+          <span>XP Skill Tree</span>
+          <span class="sub">Persists across planets</span>
+        </div>
+
+        <div class="skill-row">
+          <div>
+            <strong>Thruster Logistics</strong> <span class="sub">(Lv <span id="lvlLog">0</span>)</span><br />
+            <span class="sub">Reduces walk/return/turn-in times by 10% each.</span>
+          </div>
+          <button id="skillLogBtn" onclick="buySkill('logistics')">Upgrade (20 XP)</button>
+        </div>
+
+        <div class="skill-row">
+          <div>
+            <strong>Heavy Yield</strong> <span class="sub">(Lv <span id="lvlInd">0</span>)</span><br />
+            <span class="sub">+1 resource per gather trip &amp; -10% gather time.</span>
+          </div>
+          <button id="skillIndBtn" onclick="buySkill('industry')">Upgrade (25 XP)</button>
+        </div>
+
+        <div class="skill-row">
+          <div>
+            <strong>Shock Doctrine</strong> <span class="sub">(Lv <span id="lvlCom">0</span>)</span><br />
+            <span class="sub">+3 Fighter ATK &amp; +25% XP from combat/units.</span>
+          </div>
+          <button id="skillComBtn" onclick="buySkill('combat')">Upgrade (25 XP)</button>
+        </div>
+
+        <div class="card-title" style="margin-top: 12px;">
+          <span>Tribute Automation &amp; Planet Prestige</span>
+        </div>
+        <div class="btn-grid">
+          <button id="autoGathererBtn" onclick="buyAutoGatherer()">
+            Auto-Gatherer
+            <span class="btn-cost" id="autoGathererCost">1 Tribute (Buys when affordable)</span>
+          </button>
+          <button id="researchBtn" onclick="buyResearch()">
+            Research Star Chart
+            <span class="btn-cost" id="researchCost">2 Tribute • Progress: 0 / 3</span>
+          </button>
+        </div>
+
+        <button class="prestige-btn" id="prestigeBtn" onclick="launchNewPlanet()" disabled>
+          Launch to Next Planet (Prestige)
+          <span class="btn-cost" id="prestigeHint">Requires 3 Star Chart Research</span>
         </button>
-        <button id="researchBtn" onclick="buyResearch()">
-          Research Star Chart
-          <span class="btn-cost" id="researchCost">2 Tribute • Progress: 0 / 3</span>
-        </button>
       </div>
+    </section>
 
-      <button class="prestige-btn" id="prestigeBtn" onclick="launchNewPlanet()" disabled>
-        Launch to Next Planet (Prestige)
-        <span class="btn-cost" id="prestigeHint">Requires 3 Star Chart Research</span>
-      </button>
-    </div>
+    <!-- LOG TAB -->
+    <section class="tab-screen" id="tab-log">
+      <div class="card">
+        <div class="card-title"><span>Mission Log</span></div>
+        <div class="log log-full" id="logBox"></div>
+      </div>
+    </section>
+  </main>
 
-    <!-- Event Log -->
-    <div class="card">
-      <div class="card-title"><span>Mission Log</span></div>
-      <div class="log" id="logBox"></div>
-    </div>
-  </div>
+  <nav class="tab-bar" id="tabBar">
+    <button class="tab-btn active" data-tab="planet" onclick="switchTab('planet')">
+      <span class="tab-icon">⌂</span><span class="tab-label">Planet</span>
+    </button>
+    <button class="tab-btn" data-tab="colony" onclick="switchTab('colony')">
+      <span class="tab-icon">⛏</span><span class="tab-label">Colony</span>
+    </button>
+    <button class="tab-btn" data-tab="combat" onclick="switchTab('combat')">
+      <span class="tab-icon">⚔</span><span class="tab-label">Combat</span>
+    </button>
+    <button class="tab-btn" data-tab="skills" onclick="switchTab('skills')">
+      <span class="tab-icon">★</span><span class="tab-label">Skills</span>
+    </button>
+    <button class="tab-btn" data-tab="log" onclick="switchTab('log')">
+      <span class="tab-icon">≡</span><span class="tab-label">Log</span>
+    </button>
+  </nav>
 
   <script src="js/game.js"></script>
 </body>
