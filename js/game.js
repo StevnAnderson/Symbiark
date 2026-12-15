@@ -1,0 +1,424 @@
+const PLANETS = [
+  "Planet I: Verdant Drift",
+  "Planet II: Basalt Crown",
+  "Planet III: Cinder Reach",
+  "Planet IV: Aether Spire",
+  "Planet V: Obsidian Halo"
+];
+
+// 4-step base durations in seconds: Walk (3s), Gather (3s), Return (3s), Turn-in (1s)
+const BASE_STEPS = [3, 3, 3, 1];
+const STEP_NAMES = ["Walking to node", "Gathering", "Returning to base", "Turning in"];
+
+const state = {
+  planetIndex: 0,
+  wood: 0,
+  stone: 0,
+  xp: 0,
+  tribute: 0,
+  bases: 1,
+  baseCost: 300,
+  gathererCost: 30,
+  quarryBuilt: false,
+  quarryCost: 80,
+  splitStone: false,
+  fighters: 0,
+  fighterCost: 25,
+  fighting: false,
+  conquered: false,
+  enemyMaxHp: 120,
+  enemyHp: 120,
+  enemyDps: 3,
+  tributeTimer: 0, // seconds toward 60s payout
+  autoGatherer: false,
+  research: 0,
+  researchTarget: 3,
+  skills: {
+    logistics: 0,
+    industry: 0,
+    combat: 0
+  },
+  gatherers: []
+};
+
+function log(msg) {
+  const box = document.getElementById("logBox");
+  const line = document.createElement("div");
+  line.textContent = `• ${msg}`;
+  box.prepend(line);
+  while (box.children.length > 25) {
+    box.removeChild(box.lastChild);
+  }
+}
+
+function createGatherer(resourceType = "wood") {
+  return {
+    resource: resourceType,
+    step: 0,      // 0: walk, 1: gather, 2: return, 3: turn-in
+    elapsed: 0
+  };
+}
+
+function getStepDurations() {
+  const moveMult = Math.pow(0.9, state.skills.logistics);
+  const gatherMult = Math.pow(0.9, state.skills.industry);
+  return [
+    Math.max(0.6, BASE_STEPS[0] * moveMult),
+    Math.max(0.6, BASE_STEPS[1] * gatherMult),
+    Math.max(0.6, BASE_STEPS[2] * moveMult),
+    Math.max(0.3, BASE_STEPS[3] * moveMult)
+  ];
+}
+
+function getCarryAmount() {
+  return 1 + state.skills.industry + Math.floor(state.planetIndex * 0.5);
+}
+
+function getFighterAtk() {
+  return 4 + state.skills.combat * 3;
+}
+
+function getXpMult() {
+  return 1 + state.skills.combat * 0.25;
+}
+
+function maxGatherers() {
+  return state.bases * 10;
+}
+
+function gainXp(amount) {
+  state.xp += amount * getXpMult();
+}
+
+function buyGatherer() {
+  if (state.wood < state.gathererCost || state.gatherers.length >= maxGatherers()) return;
+  state.wood -= state.gathererCost;
+  const type = (state.quarryBuilt && state.splitStone && state.gatherers.length % 2 === 1) ? "stone" : "wood";
+  state.gatherers.push(createGatherer(type));
+  state.gathererCost = Math.floor(state.gathererCost * 1.12);
+  gainXp(2);
+  log(`Recruited a gatherer (${type}).`);
+  render();
+}
+
+function buyBase() {
+  if (state.wood < state.baseCost) return;
+  state.wood -= state.baseCost;
+  state.bases += 1;
+  state.baseCost = Math.floor(state.baseCost * 1.8);
+  gainXp(15);
+  log(`Established Mining Base #${state.bases} (+10 gatherer capacity).`);
+  render();
+}
+
+function buildQuarry() {
+  if (state.quarryBuilt || state.wood < state.quarryCost) return;
+  state.wood -= state.quarryCost;
+  state.quarryBuilt = true;
+  gainXp(10);
+  log("Quarry online! Stone extraction and Fighter production unlocked.");
+  render();
+}
+
+function toggleStoneGatherers() {
+  if (!state.quarryBuilt) return;
+  state.splitStone = !state.splitStone;
+  const half = Math.floor(state.gatherers.length / 2);
+  state.gatherers.forEach((g, idx) => {
+    g.resource = (state.splitStone && idx >= half) ? "stone" : "wood";
+  });
+  log(state.splitStone ? "Split half of gatherers to Stone." : "Reassigned gatherers to Wood.");
+  render();
+}
+
+function buildFighter() {
+  if (!state.quarryBuilt || state.stone < state.fighterCost) return;
+  state.stone -= state.fighterCost;
+  state.fighters += 1;
+  state.fighterCost = Math.floor(state.fighterCost * 1.15);
+  gainXp(5);
+  log("Deployed a Fighter (+XP).");
+  render();
+}
+
+function toggleCombat() {
+  if (!state.quarryBuilt || state.conquered) return;
+  state.fighting = !state.fighting;
+  log(state.fighting ? "Engaged planetary resistance!" : "Pulled back from combat.");
+  render();
+}
+
+function buySkill(branch) {
+  const costs = {
+    logistics: 20 + state.skills.logistics * 15,
+    industry: 25 + state.skills.industry * 15,
+    combat: 25 + state.skills.combat * 15
+  };
+  const cost = costs[branch];
+  if (state.xp < cost) return;
+  state.xp -= cost;
+  state.skills[branch] += 1;
+  log(`Upgraded ${branch} skill to Lv ${state.skills[branch]}.`);
+  render();
+}
+
+function buyAutoGatherer() {
+  if (state.autoGatherer || state.tribute < 1) return;
+  state.tribute -= 1;
+  state.autoGatherer = true;
+  log("Unlocked Auto-Gatherer using Tribute!");
+  render();
+}
+
+function buyResearch() {
+  const cost = 2 + state.research;
+  if (state.tribute < cost || state.research >= state.researchTarget) return;
+  state.tribute -= cost;
+  state.research += 1;
+  log(`Star Chart research complete (${state.research}/${state.researchTarget}).`);
+  render();
+}
+
+function launchNewPlanet() {
+  if (state.research < state.researchTarget) return;
+  state.planetIndex += 1;
+  const scale = Math.pow(1.8, state.planetIndex);
+
+  state.wood = 0;
+  state.stone = 0;
+  state.tribute = 0;
+  state.bases = 1;
+  state.baseCost = 300;
+  state.gathererCost = 30;
+  state.quarryBuilt = false;
+  state.splitStone = false;
+  state.fighters = 0;
+  state.fighterCost = 25;
+  state.fighting = false;
+  state.conquered = false;
+  state.enemyMaxHp = Math.round(120 * scale);
+  state.enemyHp = state.enemyMaxHp;
+  state.enemyDps = Math.round(3 * Math.pow(1.4, state.planetIndex));
+  state.tributeTimer = 0;
+  state.research = 0;
+  state.researchTarget = 3 + state.planetIndex;
+  state.gatherers = [createGatherer("wood"), createGatherer("wood"), createGatherer("wood")];
+
+  log(`Warped to ${PLANETS[state.planetIndex] || "Deep Sector " + (state.planetIndex + 1)}!`);
+  render();
+}
+
+let combatAccum = 0;
+
+function tick(dt) {
+  const durations = getStepDurations();
+  const carry = getCarryAmount();
+
+  // Update gatherers through 4-step loop
+  for (const g of state.gatherers) {
+    g.elapsed += dt;
+    const stepDur = durations[g.step];
+    if (g.elapsed >= stepDur) {
+      g.elapsed -= stepDur;
+      if (g.step === 3) {
+        // Step 4 complete: turn in resource
+        if (g.resource === "stone" && state.quarryBuilt) {
+          state.stone += carry;
+        } else {
+          state.wood += carry;
+        }
+        g.step = 0;
+      } else {
+        g.step += 1;
+      }
+    }
+  }
+
+  // Auto-gatherer via Tribute
+  if (state.autoGatherer && state.wood >= state.gathererCost && state.gatherers.length < maxGatherers()) {
+    const type = (state.quarryBuilt && state.splitStone && state.gatherers.length % 2 === 1) ? "stone" : "wood";
+    state.wood -= state.gathererCost;
+    state.gatherers.push(createGatherer(type));
+    state.gathererCost = Math.floor(state.gathererCost * 1.12);
+    gainXp(2);
+  }
+
+  // Combat tick every 1s
+  if (state.fighting && !state.conquered) {
+    combatAccum += dt;
+    while (combatAccum >= 1 && state.fighting && !state.conquered) {
+      combatAccum -= 1;
+      const totalAtk = state.fighters * getFighterAtk();
+      state.enemyHp -= totalAtk;
+
+      // Enemy counterattacks fighters
+      if (state.fighters > 0) {
+        const losses = Math.min(state.fighters, Math.floor((state.enemyDps + Math.random() * 2) / 6));
+        if (losses > 0) {
+          state.fighters -= losses;
+          gainXp(losses * 4);
+          log(`${losses} Fighter(s) lost in skirmish (+XP).`);
+        }
+      }
+
+      if (state.enemyHp <= 0) {
+        state.enemyHp = 0;
+        state.conquered = true;
+        state.fighting = false;
+        gainXp(40 * (state.planetIndex + 1));
+        log("Resistance conquered! Planet now pays Tribute every 60 seconds.");
+      }
+    }
+  } else {
+    combatAccum = 0;
+  }
+
+  // Conquered planet pays Tribute every 60 seconds
+  if (state.conquered) {
+    state.tributeTimer += dt;
+    if (state.tributeTimer >= 60) {
+      state.tributeTimer -= 60;
+      const payout = 1 + Math.floor(state.planetIndex * 0.5);
+      state.tribute += payout;
+      log(`Received +${payout} Tribute from conquered planet.`);
+    }
+  }
+
+  render();
+}
+
+function render() {
+  const pName = PLANETS[state.planetIndex] || `Deep Sector ${state.planetIndex + 1}`;
+  document.getElementById("planetName").textContent = pName;
+  document.getElementById("baseSummary").textContent =
+    `• Bases: ${state.bases} | Gatherers: ${state.gatherers.length}/${maxGatherers()}`;
+
+  const badge = document.getElementById("statusBadge");
+  if (state.conquered) {
+    badge.textContent = "Conquered";
+    badge.className = "badge conquered";
+  } else {
+    badge.textContent = "Contested";
+    badge.className = "badge";
+  }
+
+  document.getElementById("woodVal").textContent = Math.floor(state.wood);
+  document.getElementById("stoneVal").textContent = Math.floor(state.stone);
+  document.getElementById("xpVal").textContent = Math.floor(state.xp);
+  document.getElementById("tributeVal").textContent = Math.floor(state.tribute);
+
+  const durs = getStepDurations().map(d => d.toFixed(1) + "s");
+  document.getElementById("cycleInfo").textContent = `Loop: ${durs.join(" / ")} (+${getCarryAmount()})`;
+
+  document.getElementById("buyGathererBtn").disabled =
+    state.wood < state.gathererCost || state.gatherers.length >= maxGatherers();
+  document.getElementById("gathererCostText").textContent =
+    state.gatherers.length >= maxGatherers()
+      ? "Base capacity full (build a Base)"
+      : `${state.gathererCost} Wood • Cap ${maxGatherers()}`;
+
+  document.getElementById("buyBaseBtn").disabled = state.wood < state.baseCost;
+  document.getElementById("baseCostText").textContent = `${state.baseCost} Wood (+10 cap)`;
+
+  document.getElementById("buildQuarryBtn").disabled = state.quarryBuilt || state.wood < state.quarryCost;
+  document.getElementById("quarryCostText").textContent = state.quarryBuilt
+    ? "Operational"
+    : `${state.quarryCost} Wood (Unlocks Stone & Fighters)`;
+
+  const stoneBtn = document.getElementById("toggleStoneBtn");
+  stoneBtn.disabled = !state.quarryBuilt;
+  stoneBtn.firstChild.textContent = state.splitStone ? "Assign: Split Wood/Stone" : "Assign: Wood Only";
+
+  // Gatherer list
+  const list = document.getElementById("gathererList");
+  const stepDurs = getStepDurations();
+  list.innerHTML = state.gatherers.map((g, i) => {
+    const pct = Math.min(100, (g.elapsed / stepDurs[g.step]) * 100);
+    const resLabel = g.resource === "stone" ? "Stone" : "Wood";
+    return `
+      <div class="g-row">
+        <div class="g-top">
+          <span>Gatherer #${i + 1} (${resLabel})</span>
+          <span>Step ${g.step + 1}/4: ${STEP_NAMES[g.step]}</span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-bar" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  // Combat UI
+  document.getElementById("fighterCount").textContent = state.fighters;
+  document.getElementById("fighterAtk").textContent = getFighterAtk();
+  document.getElementById("enemyHpText").textContent = state.conquered
+    ? "DEFEATED"
+    : `${Math.max(0, Math.ceil(state.enemyHp))} / ${state.enemyMaxHp}`;
+  document.getElementById("enemyBar").style.width =
+    `${Math.max(0, (state.enemyHp / state.enemyMaxHp) * 100)}%`;
+
+  document.getElementById("buildFighterBtn").disabled = !state.quarryBuilt || state.stone < state.fighterCost;
+  document.getElementById("fighterCostText").textContent = `${state.fighterCost} Stone • +5 XP on build`;
+
+  const combatBtn = document.getElementById("toggleCombatBtn");
+  combatBtn.disabled = !state.quarryBuilt || state.conquered;
+  combatBtn.firstChild.textContent = state.conquered
+    ? "Planet Conquered"
+    : (state.fighting ? "Engage Resistance: ON" : "Engage Resistance: OFF");
+
+  // Tribute timer
+  const tribPct = state.conquered ? Math.min(100, (state.tributeTimer / 60) * 100) : 0;
+  document.getElementById("tributeBar").style.width = `${tribPct}%`;
+  document.getElementById("tributeTimerText").textContent = state.conquered
+    ? `Next Tribute payout in ${Math.max(0, Math.ceil(60 - state.tributeTimer))}s`
+    : "Conquer planet resistance to unlock 60s Tribute payouts.";
+
+  // Skills
+  const logCost = 20 + state.skills.logistics * 15;
+  const indCost = 25 + state.skills.industry * 15;
+  const comCost = 25 + state.skills.combat * 15;
+
+  document.getElementById("lvlLog").textContent = state.skills.logistics;
+  document.getElementById("lvlInd").textContent = state.skills.industry;
+  document.getElementById("lvlCom").textContent = state.skills.combat;
+
+  document.getElementById("skillLogBtn").textContent = `Upgrade (${logCost} XP)`;
+  document.getElementById("skillLogBtn").disabled = state.xp < logCost;
+
+  document.getElementById("skillIndBtn").textContent = `Upgrade (${indCost} XP)`;
+  document.getElementById("skillIndBtn").disabled = state.xp < indCost;
+
+  document.getElementById("skillComBtn").textContent = `Upgrade (${comCost} XP)`;
+  document.getElementById("skillComBtn").disabled = state.xp < comCost;
+
+  // Tribute & Prestige
+  const autoBtn = document.getElementById("autoGathererBtn");
+  autoBtn.disabled = state.autoGatherer || state.tribute < 1;
+  document.getElementById("autoGathererCost").textContent = state.autoGatherer
+    ? "Active (Auto-buys gatherers)"
+    : "1 Tribute (Auto-buys gatherers)";
+
+  const resCost = 2 + state.research;
+  const resBtn = document.getElementById("researchBtn");
+  resBtn.disabled = state.tribute < resCost || state.research >= state.researchTarget;
+  document.getElementById("researchCost").textContent =
+    `${resCost} Tribute • Progress: ${state.research} / ${state.researchTarget}`;
+
+  const pBtn = document.getElementById("prestigeBtn");
+  pBtn.disabled = state.research < state.researchTarget;
+  document.getElementById("prestigeHint").textContent =
+    `Requires ${state.researchTarget} Star Chart Research (Keeps XP & Skills)`;
+}
+
+// Start with 3 wood gatherers
+state.gatherers = [createGatherer("wood"), createGatherer("wood"), createGatherer("wood")];
+log("Landed on Planet I with 1 Base and 3 Gatherers.");
+render();
+
+let lastTime = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+  tick(dt);
+}, 100);
