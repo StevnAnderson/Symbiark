@@ -23,7 +23,6 @@ const state = {
   quarryCost: 80,
   splitStone: false,
   fighters: 0,
-  fighterCost: 25,
   fighting: false,
   conquered: false,
   enemyMaxHp: 120,
@@ -76,6 +75,10 @@ function getCarryAmount() {
 
 function getFighterAtk() {
   return 4 + state.skills.combat * 3;
+}
+
+function getFighterCost() {
+  return Math.floor(25 * Math.pow(1.15, state.fighters));
 }
 
 function getXpMult() {
@@ -132,10 +135,10 @@ function toggleStoneGatherers() {
 }
 
 function buildFighter() {
-  if (!state.quarryBuilt || state.stone < state.fighterCost) return;
-  state.stone -= state.fighterCost;
+  const cost = getFighterCost();
+  if (!state.quarryBuilt || state.stone < cost) return;
+  state.stone -= cost;
   state.fighters += 1;
-  state.fighterCost = Math.floor(state.fighterCost * 1.15);
   gainXp(5);
   log("Deployed a Fighter (+XP).");
   render();
@@ -193,7 +196,6 @@ function launchNewPlanet() {
   state.quarryBuilt = false;
   state.splitStone = false;
   state.fighters = 0;
-  state.fighterCost = 25;
   state.fighting = false;
   state.conquered = false;
   state.enemyMaxHp = Math.round(120 * scale);
@@ -357,8 +359,9 @@ function render() {
   document.getElementById("enemyBar").style.width =
     `${Math.max(0, (state.enemyHp / state.enemyMaxHp) * 100)}%`;
 
-  document.getElementById("buildFighterBtn").disabled = !state.quarryBuilt || state.stone < state.fighterCost;
-  document.getElementById("fighterCostText").textContent = `${state.fighterCost} Stone • +5 XP on build`;
+  const fighterCost = getFighterCost();
+  document.getElementById("buildFighterBtn").disabled = !state.quarryBuilt || state.stone < fighterCost;
+  document.getElementById("fighterCostText").textContent = `${fighterCost} Stone • +5 XP on build`;
 
   const combatBtn = document.getElementById("toggleCombatBtn");
   combatBtn.disabled = !state.quarryBuilt || state.conquered;
