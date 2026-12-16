@@ -50,9 +50,11 @@ const state = {
   enemyMaxHp: 120,
   enemyHp: 120,
   enemyDps: 3,
-  tributeTimer: 0, // seconds toward 60s payout
+  tributeTimer: 0, // seconds toward 60s payout (prosperity)
   autoGathererOwned: false,
   autoGatherer: false,
+  autoFrontlinerOwned: false,
+  autoFrontliner: false,
   research: 0,
   researchTarget: 3,
   skills: {
@@ -336,14 +338,21 @@ function buildQuarry() {
   render();
 }
 
-function buildFighter() {
+function startFrontlinerBuild(auto = false, offline = false) {
   const cost = getFighterCost();
-  if (!canStartFrontlinerBuild()) return;
+  if (!canStartFrontlinerBuild()) return false;
   state.stone -= cost;
   state.frontlinerBuild.active = true;
   state.frontlinerBuild.elapsed = 0;
   state.frontlinerBuild.duration = getFrontlinerBuildDuration();
-  log("Training a Front Line unit...");
+  if (!offline) {
+    log(auto ? "Auto-build started: Front Line unit." : "Training a Front Line unit...");
+  }
+  return true;
+}
+
+function buildFighter() {
+  if (!startFrontlinerBuild(false, false)) return;
   render();
 }
 
@@ -395,7 +404,7 @@ function buyAutoGatherer() {
   state.tribute -= 1;
   state.autoGathererOwned = true;
   state.autoGatherer = true;
-  log("Unlocked Auto-Gatherer using Tribute! Toggle it from the Base tab.");
+  log("Unlocked Auto-Gatherer using Prosperity! Toggle it from the Base tab.");
   render();
 }
 
@@ -403,6 +412,22 @@ function toggleAutoGatherer() {
   if (!state.autoGathererOwned) return;
   state.autoGatherer = !state.autoGatherer;
   log(state.autoGatherer ? "Auto-Gatherer enabled." : "Auto-Gatherer disabled.");
+  render();
+}
+
+function buyAutoFrontliner() {
+  if (state.autoFrontlinerOwned || state.tribute < 2) return;
+  state.tribute -= 2;
+  state.autoFrontlinerOwned = true;
+  state.autoFrontliner = true;
+  log("Unlocked Auto-Frontliner using Prosperity! Toggle it from the Combat tab.");
+  render();
+}
+
+function toggleAutoFrontliner() {
+  if (!state.autoFrontlinerOwned) return;
+  state.autoFrontliner = !state.autoFrontliner;
+  log(state.autoFrontliner ? "Auto-Frontliner enabled." : "Auto-Frontliner disabled.");
   render();
 }
 
@@ -502,7 +527,7 @@ function tick(dt, options = {}) {
     }
   }
 
-  // Auto-gatherer via Tribute (starts builds when affordable)
+  // Auto-gatherer via Prosperity (starts builds when affordable)
   if (state.autoGatherer && !state.workerBuild.active && canStartWorkerBuild()) {
     startWorkerBuild(true, offline);
   }
@@ -519,6 +544,11 @@ function tick(dt, options = {}) {
       gainXp(5);
       emit("Front Line unit ready.");
     }
+  }
+
+  // Auto-frontliner via Prosperity (starts builds when affordable)
+  if (state.autoFrontliner && !state.frontlinerBuild.active && canStartFrontlinerBuild()) {
+    buildFighter();
   }
 
   updateFrontliners(dt);
@@ -553,21 +583,21 @@ function tick(dt, options = {}) {
         state.fighting = false;
         state.frontliners.forEach(f => { f.phase = 'march_in'; });
         gainXp(40 * (state.planetIndex + 1));
-        emit("Resistance conquered! Planet now pays Tribute every 60 seconds.");
+        emit("Resistance conquered! Planet now pays Prosperity every 60 seconds.");
       }
     }
   } else {
     combatAccum = 0;
   }
 
-  // Conquered planet pays Tribute every 60 seconds
+  // Conquered planet pays Prosperity every 60 seconds
   if (state.conquered) {
     state.tributeTimer += dt;
     if (state.tributeTimer >= 60) {
       state.tributeTimer -= 60;
       const payout = 1 + Math.floor(state.planetIndex * 0.5);
       state.tribute += payout;
-      emit(`Received +${payout} Tribute from conquered planet.`);
+      emit(`Received +${payout} Prosperity from conquered planet.`);
     }
   }
 
@@ -623,7 +653,7 @@ function applyOfflineProgressSeconds(rawSeconds, source = "away") {
     signedDelta("Biomass", state.wood - before.wood),
     signedDelta("Minerals", state.stone - before.stone),
     signedDelta("XP", state.xp - before.xp),
-    signedDelta("Tribute", state.tribute - before.tribute)
+    signedDelta("Prosperity", state.tribute - before.tribute)
   ];
   deltas.forEach(part => {
     if (part) parts.push(part);
@@ -663,13 +693,24 @@ function renderScene(stepDurs) {
     buildBar.style.width = `${pct}%`;
   }
 
+  const flBuildWrap = document.getElementById("frontlinerBuildWrap");
+  const flBuildBar = document.getElementById("frontlinerBuildBar");
+  if (flBuildWrap && flBuildBar) {
+    const flBuild = state.frontlinerBuild;
+    const active = !!(flBuild && flBuild.active);
+    flBuildWrap.classList.toggle("active", active);
+    const pct = active ? Math.min(100, (flBuild.elapsed / flBuild.duration) * 100) : 0;
+    flBuildBar.style.width = `${pct}%`;
+  }
+
   if (stoneNode) {
     stoneNode.classList.toggle("active", state.quarryBuilt);
   }
 
   const base = { x: 50, y: 68 };
   const woodNode = { x: 18, y: 72 };
-  const stoneNodePos = { x: 82, y: 72 };
+  // When quarry is built, gatherers go to the quarry graphic above the minerals.
+  const stoneNodePos = state.quarryBuilt ? { x: 82, y: 72 } : { x: 82, y: 82 };
 
   // Rebuild worker elements only when count changes
   if (layer.childElementCount !== state.gatherers.length) {
@@ -865,12 +906,12 @@ function render() {
     ? "Planet Conquered"
     : (state.fighting ? "Engage Resistance: ON" : "Engage Resistance: OFF");
 
-  // Tribute timer
+  // Prosperity timer
   const tribPct = state.conquered ? Math.min(100, (state.tributeTimer / 60) * 100) : 0;
   document.getElementById("tributeBar").style.width = `${tribPct}%`;
   document.getElementById("tributeTimerText").textContent = state.conquered
-    ? `Next Tribute payout in ${Math.max(0, Math.ceil(60 - state.tributeTimer))}s`
-    : "Conquer planet resistance to unlock 60s Tribute payouts.";
+    ? `Next Prosperity payout in ${Math.max(0, Math.ceil(60 - state.tributeTimer))}s`
+    : "Conquer planet resistance to unlock 60s Prosperity payouts.";
 
   // Skills
   const logCost = 20 + state.skills.logistics * 15;
@@ -890,18 +931,18 @@ function render() {
   document.getElementById("skillComBtn").textContent = `Upgrade (${comCost} XP)`;
   document.getElementById("skillComBtn").disabled = state.xp < comCost;
 
-  // Tribute & Prestige
+  // Prosperity & Prestige
   const autoBtn = document.getElementById("autoGathererBtn");
   autoBtn.disabled = state.autoGathererOwned || state.tribute < 1;
   document.getElementById("autoGathererCost").textContent = state.autoGathererOwned
     ? "Owned — toggle in Base tab"
-    : "1 Tribute (Auto-buys gatherers)";
+    : "1 Prosperity (Auto-buys gatherers)";
 
   const resCost = 2 + state.research;
   const resBtn = document.getElementById("researchBtn");
   resBtn.disabled = state.tribute < resCost || state.research >= state.researchTarget;
   document.getElementById("researchCost").textContent =
-    `${resCost} Tribute • Progress: ${state.research} / ${state.researchTarget}`;
+    `${resCost} Prosperity • Progress: ${state.research} / ${state.researchTarget}`;
 
   const pBtn = document.getElementById("prestigeBtn");
   pBtn.disabled = state.research < state.researchTarget;
@@ -918,7 +959,7 @@ function render() {
     arkStartBtn.firstChild.textContent = maxed ? "Landing Crew (MAX)" : "Landing Crew";
     document.getElementById("arkWorkerStartCost").textContent = maxed
       ? `Maxed • +${level} starting worker(s) on new planets`
-      : `${cost} Tribute • +1 starting worker (${level}/5)`;
+      : `${cost} Prosperity • +1 starting worker (${level}/5)`;
   }
 }
 

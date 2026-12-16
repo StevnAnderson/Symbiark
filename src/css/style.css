@@ -381,6 +381,12 @@ button:disabled {
   background: var(--accent);
   transition: width 0.1s linear;
 }
+.build-bar-frontline {
+  background: #4ade80;
+}
+.build-bar-wrap-frontline {
+  margin-top: -2px;
+}
 .base-label, .node-label {
   margin-top: 4px;
   font-size: 10px;
@@ -397,8 +403,24 @@ button:disabled {
   z-index: 2;
 }
 .node-wood { left: 6%; bottom: 10%; }
-.node-stone { right: 6%; bottom: 10%; opacity: 0.35; filter: grayscale(0.6); }
+.node-stone { right: 6%; bottom: -2%; opacity: 0.35; filter: grayscale(0.6); }
 .node-stone.active { opacity: 1; filter: none; }
+
+.quarry-image {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  width: 78px;
+  height: auto;
+  image-rendering: auto;
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,0.5));
+  pointer-events: none;
+}
+.node-stone.active .quarry-image {
+  display: block;
+}
 
 .node-icon { position: relative; height: 44px; width: 80px; margin: 0 auto; }
 

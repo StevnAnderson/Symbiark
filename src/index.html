@@ -31,7 +31,7 @@
         <div class="res-val c-xp" id="xpVal">0</div>
       </div>
       <div class="res-box">
-        <div class="res-label">Tribute</div>
+        <div class="res-label">Prosperity</div>
         <div class="res-val c-tribute" id="tributeVal">0</div>
       </div>
     </div>
@@ -73,7 +73,7 @@
         <div class="upgrade-list">
           <button id="arkWorkerStartBtn" onclick="buyArkWorkerStart()">
             Landing Crew
-            <span class="btn-cost" id="arkWorkerStartCost">5 Tribute • +1 starting worker (0/5)</span>
+            <span class="btn-cost" id="arkWorkerStartCost">5 Prosperity • +1 starting worker (0/5)</span>
           </button>
         </div>
       </div>
@@ -104,6 +104,7 @@
           </div>
 
           <div class="node node-stone" id="nodeStone">
+            <img src="assets/quarry.png" alt="Quarry" class="quarry-image" id="quarryImage" />
             <div class="node-icon rocks">
               <span class="rock r1"></span><span class="rock r2"></span><span class="rock r3"></span>
             </div>
@@ -122,6 +123,9 @@
           >
             <div class="build-bar-wrap" id="workerBuildWrap">
               <div class="build-bar" id="workerBuildBar"></div>
+            </div>
+            <div class="build-bar-wrap build-bar-wrap-frontline" id="frontlinerBuildWrap">
+              <div class="build-bar build-bar-frontline" id="frontlinerBuildBar"></div>
             </div>
             <img src="assets/base.png" alt="Base" class="base-image" />
             <div class="base-label">Base</div>
@@ -239,7 +243,7 @@
           <div class="progress-bar tribute" id="tributeBar"></div>
         </div>
         <div class="sub" style="margin-top: 4px;" id="tributeTimerText">
-          Conquer planet to earn Tribute every 60s.
+          Conquer planet to earn Prosperity every 60s.
         </div>
       </div>
     </section>
@@ -277,16 +281,16 @@
         </div>
 
         <div class="card-title" style="margin-top: 12px;">
-          <span>Tribute Automation &amp; Planet Prestige</span>
+          <span>Prosperity Automation &amp; Planet Prestige</span>
         </div>
         <div class="btn-grid">
           <button id="autoGathererBtn" onclick="buyAutoGatherer()">
             Auto-Gatherer
-            <span class="btn-cost" id="autoGathererCost">1 Tribute (Buys when affordable)</span>
+            <span class="btn-cost" id="autoGathererCost">1 Prosperity (Buys when affordable)</span>
           </button>
           <button id="researchBtn" onclick="buyResearch()">
             Research Star Chart
-            <span class="btn-cost" id="researchCost">2 Tribute • Progress: 0 / 3</span>
+            <span class="btn-cost" id="researchCost">2 Prosperity • Progress: 0 / 3</span>
           </button>
         </div>
 
