@@ -67,7 +67,15 @@
           </div>
 
           <!-- Base -->
-          <div class="base-structure" id="baseStructure">
+          <div
+            class="base-structure"
+            id="baseStructure"
+            role="button"
+            tabindex="0"
+            title="Open Base tab"
+            onclick="switchTab('base')"
+            onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); switchTab('base'); }"
+          >
             <div class="build-bar-wrap" id="workerBuildWrap">
               <div class="build-bar" id="workerBuildBar"></div>
             </div>
@@ -83,14 +91,35 @@
           <span><span class="dot stone"></span>Stone gatherer</span>
           <span class="sub" id="sceneHint">Workers walk, gather, return, and deposit automatically.</span>
         </div>
+        <div class="assign-control">
+          <div class="assign-header">
+            <strong>Worker assignment</strong>
+            <span class="sub" id="assignSummary">Build a Quarry to assign Stone workers</span>
+          </div>
+          <input
+            type="range"
+            id="stoneAssignSlider"
+            min="0"
+            max="0"
+            value="0"
+            step="1"
+            disabled
+            oninput="setStoneGatherers(this.value, true)"
+            aria-label="Workers assigned to stone"
+          />
+          <div class="assign-scale">
+            <span>Wood</span>
+            <span>Stone</span>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- COLONY TAB -->
-    <section class="tab-screen" id="tab-colony">
+    <!-- BASE TAB -->
+    <section class="tab-screen" id="tab-base">
       <div class="card">
         <div class="card-title">
-          <span>Colony &amp; Extraction</span>
+          <span>Base &amp; Extraction</span>
           <span class="sub">Build your operation</span>
         </div>
         <div class="btn-grid">
@@ -105,10 +134,6 @@
           <button id="buildQuarryBtn" onclick="buildQuarry()">
             Build Quarry
             <span class="btn-cost" id="quarryCostText">80 Wood (Unlocks Stone &amp; Fighters)</span>
-          </button>
-          <button id="toggleStoneBtn" onclick="toggleStoneGatherers()" disabled>
-            Assign: Wood Only
-            <span class="btn-cost" id="stoneAssignText">Tap to split gatherers to Stone</span>
           </button>
         </div>
       </div>
@@ -218,8 +243,8 @@
     <button class="tab-btn active" data-tab="planet" onclick="switchTab('planet')">
       <span class="tab-icon">⌂</span><span class="tab-label">Planet</span>
     </button>
-    <button class="tab-btn" data-tab="colony" onclick="switchTab('colony')">
-      <span class="tab-icon">⛏</span><span class="tab-label">Colony</span>
+    <button class="tab-btn" data-tab="base" onclick="switchTab('base')">
+      <span class="tab-icon">⛏</span><span class="tab-label">Base</span>
     </button>
     <button class="tab-btn" data-tab="combat" onclick="switchTab('combat')">
       <span class="tab-icon">⚔</span><span class="tab-label">Combat</span>

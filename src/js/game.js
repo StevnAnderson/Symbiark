@@ -10,6 +10,11 @@ const PLANETS = [
 const BASE_STEPS = [3, 4, 3, 0];
 const STEP_NAMES = ["Walking to node", "Gathering", "Returning to base", "Turning in"];
 
+// Offline progress is capped so long absences cannot create huge resource spikes.
+const OFFLINE_CAP_SECONDS = 8 * 60 * 60;
+const MIN_OFFLINE_SECONDS = 5;
+const OFFLINE_STEP_SECONDS = 1;
+
 const state = {
   planetIndex: 0,
   wood: 99,
@@ -110,19 +115,50 @@ function gainXp(amount) {
   state.xp += amount * getXpMult();
 }
 
+function hasActiveGatherer() {
+  return state.gatherers.length > 0;
+}
+
+function getStoneGathererCount() {
+  return state.gatherers.filter(g => g.resource === "stone").length;
+}
+
+function getNextGathererType() {
+  if (!state.quarryBuilt || !state.splitStone) return "wood";
+  const stone = getStoneGathererCount();
+  const wood = state.gatherers.length - stone;
+  return stone < wood ? "stone" : "wood";
+}
+
+function setStoneGatherers(count, silent = false) {
+  if (!state.quarryBuilt) return;
+  const total = state.gatherers.length;
+  const stone = Math.min(total, Math.max(0, Math.floor(Number(count) || 0)));
+  state.gatherers.forEach((g, idx) => {
+    g.resource = idx < stone ? "stone" : "wood";
+  });
+  state.splitStone = stone > 0;
+  if (!silent) {
+    log(`Assigned ${stone} gatherer(s) to Stone and ${total - stone} to Wood.`);
+  }
+  render();
+}
+
 function canStartWorkerBuild() {
   return !state.workerBuild.active && state.wood >= state.gathererCost && state.gatherers.length < maxGatherers();
 }
 
-function startWorkerBuild(auto = false) {
+function startWorkerBuild(auto = false, offline = false) {
   if (!canStartWorkerBuild()) return false;
   state.wood -= state.gathererCost;
-  const type = (state.quarryBuilt && state.splitStone && state.gatherers.length % 2 === 1) ? "stone" : "wood";
+  const type = getNextGathererType();
   state.workerBuild.active = true;
   state.workerBuild.elapsed = 0;
   state.workerBuild.type = type;
   state.gathererCost = Math.floor(state.gathererCost * 1.12);
-  log(auto ? `Auto-build started: gatherer (${type}).` : `Building a gatherer (${type})...`);
+  if (!offline) {
+    log(auto ? `Auto-build started: gatherer (${type}).` : `Building a gatherer (${type})...`);
+  }
   return true;
 }
 
@@ -142,22 +178,11 @@ function buyBase() {
 }
 
 function buildQuarry() {
-  if (state.quarryBuilt || state.wood < state.quarryCost) return;
+  if (state.quarryBuilt || !hasActiveGatherer() || state.wood < state.quarryCost) return;
   state.wood -= state.quarryCost;
   state.quarryBuilt = true;
   gainXp(10);
   log("Quarry online! Stone extraction and Fighter production unlocked.");
-  render();
-}
-
-function toggleStoneGatherers() {
-  if (!state.quarryBuilt) return;
-  state.splitStone = !state.splitStone;
-  const half = Math.floor(state.gatherers.length / 2);
-  state.gatherers.forEach((g, idx) => {
-    g.resource = (state.splitStone && idx >= half) ? "stone" : "wood";
-  });
-  log(state.splitStone ? "Split half of gatherers to Stone." : "Reassigned gatherers to Wood.");
   render();
 }
 
@@ -242,7 +267,9 @@ function launchNewPlanet() {
 let combatAccum = 0;
 let saveAccum = 0;
 
-function tick(dt) {
+function tick(dt, options = {}) {
+  const offline = Boolean(options.offline);
+  const emit = offline ? () => {} : log;
   const durations = getStepDurations();
   const carry = getCarryAmount();
 
@@ -282,13 +309,13 @@ function tick(dt) {
       state.workerBuild.elapsed = 0;
       state.gatherers.push(createGatherer(state.workerBuild.type));
       gainXp(2);
-      log(`Gatherer ready (${state.workerBuild.type}).`);
+      emit(`Gatherer ready (${state.workerBuild.type}).`);
     }
   }
 
   // Auto-gatherer via Tribute (starts builds when affordable)
   if (state.autoGatherer && !state.workerBuild.active && canStartWorkerBuild()) {
-    startWorkerBuild(true);
+    startWorkerBuild(true, offline);
   }
 
   // Combat tick every 1s
@@ -305,7 +332,7 @@ function tick(dt) {
         if (losses > 0) {
           state.fighters -= losses;
           gainXp(losses * 4);
-          log(`${losses} Fighter(s) lost in skirmish (+XP).`);
+          emit(`${losses} Fighter(s) lost in skirmish (+XP).`);
         }
       }
 
@@ -314,7 +341,7 @@ function tick(dt) {
         state.conquered = true;
         state.fighting = false;
         gainXp(40 * (state.planetIndex + 1));
-        log("Resistance conquered! Planet now pays Tribute every 60 seconds.");
+        emit("Resistance conquered! Planet now pays Tribute every 60 seconds.");
       }
     }
   } else {
@@ -328,17 +355,86 @@ function tick(dt) {
       state.tributeTimer -= 60;
       const payout = 1 + Math.floor(state.planetIndex * 0.5);
       state.tribute += payout;
-      log(`Received +${payout} Tribute from conquered planet.`);
+      emit(`Received +${payout} Tribute from conquered planet.`);
     }
   }
 
-  saveAccum += dt;
-  if (saveAccum >= 10) {
-    saveAccum = 0;
-    saveGame();
+  if (!offline) {
+    saveAccum += dt;
+    if (saveAccum >= 10) {
+      saveAccum = 0;
+      saveGame();
+    }
+    render();
+  }
+}
+
+function formatDuration(totalSeconds) {
+  const secs = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(secs / 3600);
+  const minutes = Math.floor((secs % 3600) / 60);
+  const seconds = secs % 60;
+  const parts = [];
+  if (hours) parts.push(`${hours}h`);
+  if (minutes) parts.push(`${minutes}m`);
+  if (seconds || parts.length === 0) parts.push(`${seconds}s`);
+  return parts.join(" ");
+}
+
+function signedDelta(label, delta) {
+  const value = Math.floor(delta);
+  if (value === 0) return null;
+  return `${value > 0 ? "+" : ""}${value} ${label}`;
+}
+
+function applyOfflineProgressSeconds(rawSeconds, source = "away") {
+  const totalSeconds = Math.floor(rawSeconds);
+  if (!Number.isFinite(totalSeconds) || totalSeconds < MIN_OFFLINE_SECONDS) return;
+
+  const seconds = Math.min(totalSeconds, OFFLINE_CAP_SECONDS);
+  const before = {
+    wood: state.wood,
+    stone: state.stone,
+    xp: state.xp,
+    tribute: state.tribute,
+    fighters: state.fighters,
+    gatherers: state.gatherers.length,
+    conquered: state.conquered
+  };
+
+  for (let i = 0; i < seconds; i++) {
+    tick(OFFLINE_STEP_SECONDS, { offline: true });
   }
 
-  render();
+  const parts = [];
+  const deltas = [
+    signedDelta("Wood", state.wood - before.wood),
+    signedDelta("Stone", state.stone - before.stone),
+    signedDelta("XP", state.xp - before.xp),
+    signedDelta("Tribute", state.tribute - before.tribute)
+  ];
+  deltas.forEach(part => {
+    if (part) parts.push(part);
+  });
+
+  const gatherersGained = state.gatherers.length - before.gatherers;
+  if (gatherersGained > 0) parts.push(`+${gatherersGained} Gatherer(s) ready`);
+
+  const fightersLost = before.fighters - state.fighters;
+  if (fightersLost > 0) parts.push(`-${fightersLost} Fighter(s) lost`);
+
+  if (!before.conquered && state.conquered) parts.push("Planet conquered");
+
+  const awayText = formatDuration(seconds);
+  const capText = totalSeconds > seconds
+    ? ` (first ${awayText} of ${formatDuration(totalSeconds)} away)`
+    : ` (${awayText} away)`;
+  const prefix = source === "resumed" ? "While your tab was paused" : "While you were away";
+
+  log(parts.length
+    ? `${prefix}${capText}: ${parts.join(", ")}.`
+    : `${prefix}${capText}: no major changes.`);
+  saveGame();
 }
 
 function renderScene(stepDurs) {
@@ -459,14 +555,26 @@ function render() {
   document.getElementById("buyBaseBtn").disabled = state.wood < state.baseCost;
   document.getElementById("baseCostText").textContent = `${state.baseCost} Wood (+10 cap)`;
 
-  document.getElementById("buildQuarryBtn").disabled = state.quarryBuilt || state.wood < state.quarryCost;
+  const cannotQuarryYet = !state.quarryBuilt && !hasActiveGatherer();
+  document.getElementById("buildQuarryBtn").disabled = state.quarryBuilt || cannotQuarryYet || state.wood < state.quarryCost;
   document.getElementById("quarryCostText").textContent = state.quarryBuilt
     ? "Operational"
-    : `${state.quarryCost} Wood (Unlocks Stone & Fighters)`;
+    : cannotQuarryYet
+      ? "Requires at least 1 Gatherer"
+      : `${state.quarryCost} Wood (Unlocks Stone & Fighters)`;
 
-  const stoneBtn = document.getElementById("toggleStoneBtn");
-  stoneBtn.disabled = !state.quarryBuilt;
-  stoneBtn.firstChild.textContent = state.splitStone ? "Assign: Split Wood/Stone" : "Assign: Wood Only";
+  const stoneCount = getStoneGathererCount();
+  const woodCount = state.gatherers.length - stoneCount;
+
+  const assignSlider = document.getElementById("stoneAssignSlider");
+  assignSlider.max = String(state.gatherers.length);
+  assignSlider.value = String(stoneCount);
+  assignSlider.disabled = !state.quarryBuilt || state.gatherers.length === 0;
+  document.getElementById("assignSummary").textContent = !state.quarryBuilt
+    ? "Build a Quarry to assign Stone workers"
+    : state.gatherers.length === 0
+      ? "No workers yet"
+      : `Wood ${woodCount} • Stone ${stoneCount}`;
 
   // Planet scene: animate workers
   renderScene(stepDurs);
@@ -541,13 +649,20 @@ if (!loadedExistingSave) {
   log("Landed on Planet I with 1 Base and 0 Gatherers (wood for 3).");
 } else {
   log("Progress restored from local save.");
+  applyOfflineProgressSeconds((Date.now() - getLastSavedAt()) / 1000, "away");
 }
 render();
 
-let lastTime = performance.now();
+let lastTime = Date.now();
 setInterval(() => {
-  const now = performance.now();
-  const dt = (now - lastTime) / 1000;
+  const now = Date.now();
+  const dt = Math.max(0, (now - lastTime) / 1000);
   lastTime = now;
-  tick(dt);
+
+  // If the browser pauses timers for a long time, run the same offline catch-up path.
+  if (dt >= MIN_OFFLINE_SECONDS) {
+    applyOfflineProgressSeconds(dt, "resumed");
+  } else {
+    tick(dt);
+  }
 }, 100);

@@ -1,6 +1,8 @@
 const SAVE_VERSION = 1;
 const SAVE_KEY = (window.SYMBIARK_ENV === "dev") ? "symbiark.save.dev.v1" : "symbiark.save.v1";
 
+let lastSavedAt = 0;
+
 function getDefaultState() {
   const defaults = window.SYMBIARK_DEFAULT_STATE;
   return JSON.parse(JSON.stringify(defaults));
@@ -30,13 +32,19 @@ function migrateSave(save) {
   return save;
 }
 
+function getLastSavedAt() {
+  return lastSavedAt;
+}
+
 function saveGame() {
   try {
+    const savedAt = Date.now();
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       version: SAVE_VERSION,
-      savedAt: Date.now(),
+      savedAt,
       state
     }));
+    lastSavedAt = savedAt;
   } catch (err) {
     console.warn("[Symbiark] Save failed:", err);
   }
@@ -53,6 +61,7 @@ function loadGame() {
       return false;
     }
 
+    lastSavedAt = typeof save.savedAt === "number" ? save.savedAt : 0;
     applyLoadedState(state, save.state || {});
     return true;
   } catch (err) {
@@ -62,6 +71,7 @@ function loadGame() {
 }
 
 function resetSave() {
+  lastSavedAt = 0;
   try {
     localStorage.removeItem(SAVE_KEY);
   } catch (err) {
