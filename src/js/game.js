@@ -30,11 +30,14 @@ const state = {
     duration: 20,
     type: "wood"
   },
+  workerBuildSpeedLevel: 0,
   quarryBuilt: false,
   quarryCost: 80,
   splitStone: false,
   fighters: 0,
-  arkUpgrades: {},
+  arkUpgrades: {
+    startingWorkers: 0
+  },
   fighting: false,
   conquered: false,
   enemyMaxHp: 120,
@@ -113,6 +116,25 @@ function maxGatherers() {
   return state.bases * 10;
 }
 
+function getWorkerBuildDuration() {
+  // Base upgrade: -15% per level, min 5s.
+  return Math.max(5, Math.round(20 * Math.pow(0.85, state.workerBuildSpeedLevel || 0)));
+}
+
+function getWorkerBuildSpeedCost() {
+  return Math.floor(60 * Math.pow(1.8, state.workerBuildSpeedLevel || 0));
+}
+
+function getArkStartingWorkers() {
+  const n = Math.floor(state.arkUpgrades?.startingWorkers || 0);
+  return Math.max(0, Math.min(5, n));
+}
+
+function getArkStartingWorkersCost() {
+  const level = getArkStartingWorkers();
+  return 5 + (level * 5);
+}
+
 function gainXp(amount) {
   state.xp += amount * getXpMult();
 }
@@ -141,7 +163,7 @@ function setStoneGatherers(count, silent = false) {
   });
   state.splitStone = stone > 0;
   if (!silent) {
-    log(`Assigned ${stone} gatherer(s) to Stone and ${total - stone} to Wood.`);
+    log(`Assigned ${stone} gatherer(s) to Minerals and ${total - stone} to Biomass.`);
   }
   render();
 }
@@ -157,9 +179,11 @@ function startWorkerBuild(auto = false, offline = false) {
   state.workerBuild.active = true;
   state.workerBuild.elapsed = 0;
   state.workerBuild.type = type;
+  state.workerBuild.duration = getWorkerBuildDuration();
   state.gathererCost = Math.floor(state.gathererCost * 1.12);
   if (!offline) {
-    log(auto ? `Auto-build started: gatherer (${type}).` : `Building a gatherer (${type})...`);
+    const label = type === "stone" ? "minerals" : "biomass";
+    log(auto ? `Auto-build started: gatherer (${label}).` : `Building a gatherer (${label})...`);
   }
   return true;
 }
@@ -179,12 +203,39 @@ function buyBase() {
   render();
 }
 
+function buyWorkerBuildSpeed() {
+  if ((state.workerBuildSpeedLevel || 0) >= 8) return;
+  const cost = getWorkerBuildSpeedCost();
+  if (state.wood < cost) return;
+  state.wood -= cost;
+  state.workerBuildSpeedLevel = (state.workerBuildSpeedLevel || 0) + 1;
+  const newDuration = getWorkerBuildDuration();
+  if (state.workerBuild.active && state.workerBuild.duration > 0) {
+    const pct = Math.min(1, state.workerBuild.elapsed / state.workerBuild.duration);
+    state.workerBuild.elapsed = pct * newDuration;
+  }
+  state.workerBuild.duration = newDuration;
+  log(`Worker assembly optimized (Lv ${state.workerBuildSpeedLevel}, ${getWorkerBuildDuration()}s).`);
+  render();
+}
+
+function buyArkWorkerStart() {
+  const level = getArkStartingWorkers();
+  if (level >= 5) return;
+  const cost = getArkStartingWorkersCost();
+  if (state.tribute < cost) return;
+  state.tribute -= cost;
+  state.arkUpgrades.startingWorkers = level + 1;
+  log(`Ark Landing Crew upgraded: planets now start with +${state.arkUpgrades.startingWorkers} worker(s).`);
+  render();
+}
+
 function buildQuarry() {
   if (state.quarryBuilt || !hasActiveGatherer() || state.wood < state.quarryCost) return;
   state.wood -= state.quarryCost;
   state.quarryBuilt = true;
   gainXp(10);
-  log("Quarry online! Stone extraction and Fighter production unlocked.");
+  log("Quarry online! Mineral extraction and Front Line production unlocked.");
   render();
 }
 
@@ -194,7 +245,7 @@ function buildFighter() {
   state.stone -= cost;
   state.fighters += 1;
   gainXp(5);
-  log("Deployed a Fighter (+XP).");
+  log("Deployed a Front Line unit (+XP).");
   render();
 }
 
@@ -257,7 +308,10 @@ function launchNewPlanet() {
   state.gathererCost = 30;
   state.workerBuild.active = false;
   state.workerBuild.elapsed = 0;
+  state.workerBuild.duration = getWorkerBuildDuration();
+  state.workerBuildSpeedLevel = 0;
   state.quarryBuilt = false;
+  state.quarryCost = 80;
   state.splitStone = false;
   state.fighters = 0;
   state.fighting = false;
@@ -268,7 +322,8 @@ function launchNewPlanet() {
   state.tributeTimer = 0;
   state.research = 0;
   state.researchTarget = 3 + state.planetIndex;
-  state.gatherers = [];
+  const startingWorkers = getArkStartingWorkers();
+  state.gatherers = Array.from({ length: startingWorkers }, () => createGatherer("wood"));
 
   log(`Warped to ${PLANETS[state.planetIndex] || "Deep Sector " + (state.planetIndex + 1)}!`);
   render();
@@ -319,7 +374,8 @@ function tick(dt, options = {}) {
       state.workerBuild.elapsed = 0;
       state.gatherers.push(createGatherer(state.workerBuild.type));
       gainXp(2);
-      emit(`Gatherer ready (${state.workerBuild.type}).`);
+      const readyLabel = state.workerBuild.type === "stone" ? "minerals" : "biomass";
+      emit(`Gatherer ready (${readyLabel}).`);
     }
   }
 
@@ -342,7 +398,7 @@ function tick(dt, options = {}) {
         if (losses > 0) {
           state.fighters -= losses;
           gainXp(losses * 4);
-          emit(`${losses} Fighter(s) lost in skirmish (+XP).`);
+          emit(`${losses} Front Line unit(s) lost in skirmish (+XP).`);
         }
       }
 
@@ -418,8 +474,8 @@ function applyOfflineProgressSeconds(rawSeconds, source = "away") {
 
   const parts = [];
   const deltas = [
-    signedDelta("Wood", state.wood - before.wood),
-    signedDelta("Stone", state.stone - before.stone),
+    signedDelta("Biomass", state.wood - before.wood),
+    signedDelta("Minerals", state.stone - before.stone),
     signedDelta("XP", state.xp - before.xp),
     signedDelta("Tribute", state.tribute - before.tribute)
   ];
@@ -431,7 +487,7 @@ function applyOfflineProgressSeconds(rawSeconds, source = "away") {
   if (gatherersGained > 0) parts.push(`+${gatherersGained} Gatherer(s) ready`);
 
   const fightersLost = before.fighters - state.fighters;
-  if (fightersLost > 0) parts.push(`-${fightersLost} Fighter(s) lost`);
+  if (fightersLost > 0) parts.push(`-${fightersLost} Front Line lost`);
 
   if (!before.conquered && state.conquered) parts.push("Planet conquered");
 
@@ -557,9 +613,9 @@ function render() {
     buildText.textContent = "Base capacity full (build a Base)";
   } else if (state.workerBuild.active) {
     const secs = Math.max(0, Math.ceil(state.workerBuild.duration - state.workerBuild.elapsed));
-    buildText.textContent = `Building... ${secs}s • ${state.gathererCost} Wood next`;
+    buildText.textContent = `Building... ${secs}s • ${state.gathererCost} Biomass next`;
   } else {
-    buildText.textContent = `${state.gathererCost} Wood • 20s build • Cap ${maxGatherers()}`;
+    buildText.textContent = `${state.gathererCost} Biomass • ${getWorkerBuildDuration()}s build • Cap ${maxGatherers()}`;
   }
 
   const autoToggleBtn = document.getElementById("toggleAutoGathererBtn");
@@ -570,7 +626,18 @@ function render() {
     : "Buy Auto-Gatherer to unlock";
 
   document.getElementById("buyBaseBtn").disabled = state.wood < state.baseCost;
-  document.getElementById("baseCostText").textContent = `${state.baseCost} Wood (+10 cap)`;
+  document.getElementById("baseCostText").textContent = `${state.baseCost} Biomass (+10 cap)`;
+
+  const speedCost = getWorkerBuildSpeedCost();
+  const speedBtn = document.getElementById("workerSpeedBtn");
+  if (speedBtn) {
+    const maxed = (state.workerBuildSpeedLevel || 0) >= 8;
+    speedBtn.disabled = maxed || state.wood < speedCost;
+    speedBtn.firstChild.textContent = maxed ? "Assembly Line (MAX)" : "Assembly Line";
+    document.getElementById("workerSpeedCost").textContent = maxed
+      ? `Maxed • Worker build time ${getWorkerBuildDuration()}s`
+      : `${speedCost} Biomass • -15% build time (Lv ${state.workerBuildSpeedLevel || 0}, now ${getWorkerBuildDuration()}s)`;
+  }
 
   const cannotQuarryYet = !state.quarryBuilt && !hasActiveGatherer();
   document.getElementById("buildQuarryBtn").disabled = state.quarryBuilt || cannotQuarryYet || state.wood < state.quarryCost;
@@ -578,7 +645,7 @@ function render() {
     ? "Operational"
     : cannotQuarryYet
       ? "Requires at least 1 Gatherer"
-      : `${state.quarryCost} Wood (Unlocks Stone & Fighters)`;
+      : `${state.quarryCost} Biomass (Unlocks Minerals & Front Line)`;
 
   const stoneCount = getStoneGathererCount();
   const woodCount = state.gatherers.length - stoneCount;
@@ -588,10 +655,10 @@ function render() {
   assignSlider.value = String(stoneCount);
   assignSlider.disabled = !state.quarryBuilt || state.gatherers.length === 0;
   document.getElementById("assignSummary").textContent = !state.quarryBuilt
-    ? "Build a Quarry to assign Stone workers"
+    ? "Build a Quarry to assign Mineral workers"
     : state.gatherers.length === 0
       ? "No workers yet"
-      : `Wood ${woodCount} • Stone ${stoneCount}`;
+      : `Biomass ${woodCount} • Minerals ${stoneCount}`;
 
   // Planet scene: animate workers
   renderScene(stepDurs);
@@ -607,7 +674,7 @@ function render() {
 
   const fighterCost = getFighterCost();
   document.getElementById("buildFighterBtn").disabled = !state.quarryBuilt || state.stone < fighterCost;
-  document.getElementById("fighterCostText").textContent = `${fighterCost} Stone • +5 XP on build`;
+  document.getElementById("fighterCostText").textContent = `${fighterCost} Minerals • +5 XP on build`;
 
   const combatBtn = document.getElementById("toggleCombatBtn");
   combatBtn.disabled = !state.quarryBuilt || state.conquered;
@@ -657,13 +724,28 @@ function render() {
   pBtn.disabled = state.research < state.researchTarget;
   document.getElementById("prestigeHint").textContent =
     `Requires ${state.researchTarget} Star Chart Research (Keeps XP & Skills)`;
+
+  // Ark upgrades (persistent)
+  const arkStartBtn = document.getElementById("arkWorkerStartBtn");
+  if (arkStartBtn) {
+    const level = getArkStartingWorkers();
+    const maxed = level >= 5;
+    const cost = getArkStartingWorkersCost();
+    arkStartBtn.disabled = maxed || state.tribute < cost;
+    arkStartBtn.firstChild.textContent = maxed ? "Landing Crew (MAX)" : "Landing Crew";
+    document.getElementById("arkWorkerStartCost").textContent = maxed
+      ? `Maxed • +${level} starting worker(s) on new planets`
+      : `${cost} Tribute • +1 starting worker (${level}/5)`;
+  }
 }
 
 const loadedExistingSave = loadGame();
 if (!loadedExistingSave) {
-  // Start with 0 workers and enough wood to build 3
-  state.gatherers = [];
-  log("Landed on Planet I with 1 Base and 0 Gatherers (wood for 3).");
+  // Start with Ark landing crew (if upgraded) and enough biomass to build workers.
+  const startingWorkers = getArkStartingWorkers();
+  state.gatherers = Array.from({ length: startingWorkers }, () => createGatherer("wood"));
+  const workerText = startingWorkers === 1 ? "1 Gatherer" : `${startingWorkers} Gatherers`;
+  log(`Landed on Planet I with 1 Base and ${workerText} (biomass for 3).`);
 } else {
   log("Progress restored from local save.");
   applyOfflineProgressSeconds((Date.now() - getLastSavedAt()) / 1000, "away");

@@ -1,7 +1,7 @@
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v2" : "symbiark.save.v2";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1"] : ["symbiark.save.v1"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v3" : "symbiark.save.v3";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2"] : ["symbiark.save.v1", "symbiark.save.v2"];
 
 let lastSavedAt = 0;
 
@@ -17,6 +17,7 @@ function applyLoadedState(target, loaded) {
     ...loaded,
     workerBuild: { ...defaults.workerBuild, ...(loaded.workerBuild || {}) },
     skills: { ...defaults.skills, ...(loaded.skills || {}) },
+    arkUpgrades: { ...(defaults.arkUpgrades || {}), ...(loaded.arkUpgrades || {}) },
     gatherers: Array.isArray(loaded.gatherers) ? loaded.gatherers : defaults.gatherers
   };
 
@@ -39,6 +40,21 @@ function migrateSave(save) {
       save.state.autoGathererOwned = save.state.autoGatherer === true;
     }
     save.version = 2;
+  }
+
+  // v2 -> v3: add persistent Ark upgrades and local worker build speed level.
+  if (save.version < 3) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    if (!save.state.arkUpgrades || typeof save.state.arkUpgrades !== "object") {
+      save.state.arkUpgrades = {};
+    }
+    if (typeof save.state.arkUpgrades.startingWorkers !== "number") {
+      save.state.arkUpgrades.startingWorkers = 0;
+    }
+    if (typeof save.state.workerBuildSpeedLevel !== "number") {
+      save.state.workerBuildSpeedLevel = 0;
+    }
+    save.version = 3;
   }
 
   return save;

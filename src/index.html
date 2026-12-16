@@ -19,11 +19,11 @@
     </div>
     <div class="res-grid">
       <div class="res-box">
-        <div class="res-label">Wood</div>
+        <div class="res-label">Biomass</div>
         <div class="res-val c-wood" id="woodVal">0</div>
       </div>
       <div class="res-box">
-        <div class="res-label">Stone</div>
+        <div class="res-label">Minerals</div>
         <div class="res-val c-stone" id="stoneVal">0</div>
       </div>
       <div class="res-box">
@@ -71,7 +71,10 @@
           <span class="sub">Persistent across planets and solar systems</span>
         </div>
         <div class="upgrade-list">
-          <div class="upgrade-empty">No permanent Ark upgrades available yet.</div>
+          <button id="arkWorkerStartBtn" onclick="buyArkWorkerStart()">
+            Landing Crew
+            <span class="btn-cost" id="arkWorkerStartCost">5 Tribute • +1 starting worker (0/5)</span>
+          </button>
         </div>
       </div>
     </section>
@@ -97,14 +100,14 @@
             <div class="node-icon bushes">
               <span class="bush b1"></span><span class="bush b2"></span><span class="bush b3"></span>
             </div>
-            <div class="node-label">Wood</div>
+            <div class="node-label">Biomass</div>
           </div>
 
           <div class="node node-stone" id="nodeStone">
             <div class="node-icon rocks">
               <span class="rock r1"></span><span class="rock r2"></span><span class="rock r3"></span>
             </div>
-            <div class="node-label">Stone</div>
+            <div class="node-label">Minerals</div>
           </div>
 
           <!-- Base -->
@@ -128,14 +131,14 @@
           <div id="workerLayer"></div>
         </div>
         <div class="scene-legend">
-          <span><span class="dot wood"></span>Wood gatherer</span>
-          <span><span class="dot stone"></span>Stone gatherer</span>
+          <span><span class="dot wood"></span>Biomass gatherer</span>
+          <span><span class="dot stone"></span>Mineral gatherer</span>
           <span class="sub" id="sceneHint">Workers walk, gather, return, and deposit automatically.</span>
         </div>
         <div class="assign-control">
           <div class="assign-header">
             <strong>Worker assignment</strong>
-            <span class="sub" id="assignSummary">Build a Quarry to assign Stone workers</span>
+            <span class="sub" id="assignSummary">Build a Quarry to assign Mineral workers</span>
           </div>
           <input
             type="range"
@@ -146,11 +149,11 @@
             step="1"
             disabled
             oninput="setStoneGatherers(this.value, true)"
-            aria-label="Workers assigned to stone"
+            aria-label="Workers assigned to minerals"
           />
           <div class="assign-scale">
-            <span>Wood</span>
-            <span>Stone</span>
+            <span>Biomass</span>
+            <span>Minerals</span>
           </div>
         </div>
       </div>
@@ -166,7 +169,7 @@
         <div class="btn-grid">
           <button id="buyGathererBtn" onclick="buyGatherer()">
             + Gatherer
-            <span class="btn-cost" id="gathererCostText">30 Wood • Cap 10/base</span>
+            <span class="btn-cost" id="gathererCostText">30 Biomass • Cap 10/base</span>
           </button>
           <button id="toggleAutoGathererBtn" onclick="toggleAutoGatherer()" disabled>
             Auto: OFF
@@ -174,11 +177,24 @@
           </button>
           <button id="buyBaseBtn" onclick="buyBase()">
             + Mining Base
-            <span class="btn-cost" id="baseCostText">300 Wood (+10 cap)</span>
+            <span class="btn-cost" id="baseCostText">300 Biomass (+10 cap)</span>
           </button>
           <button id="buildQuarryBtn" onclick="buildQuarry()">
             Build Quarry
-            <span class="btn-cost" id="quarryCostText">80 Wood (Unlocks Stone &amp; Fighters)</span>
+            <span class="btn-cost" id="quarryCostText">80 Biomass (Unlocks Minerals &amp; Front Line)</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Base Upgrades</span>
+          <span class="sub">Local improvements for this planet</span>
+        </div>
+        <div class="btn-grid">
+          <button id="workerSpeedBtn" onclick="buyWorkerBuildSpeed()">
+            Assembly Line
+            <span class="btn-cost" id="workerSpeedCost">60 Biomass • -15% worker build time</span>
           </button>
         </div>
       </div>
@@ -189,11 +205,11 @@
       <div class="card">
         <div class="card-title">
           <span>Planetary Resistance</span>
-          <span class="sub" id="combatModeText">Requires Quarry + Fighters</span>
+          <span class="sub" id="combatModeText">Requires Quarry + Front Line</span>
         </div>
         <div class="combat-box">
           <div class="stat-pill">
-            <div>Fighters: <strong id="fighterCount">0</strong> (ATK <span id="fighterAtk">4</span>)</div>
+            <div>Front Line: <strong id="fighterCount">0</strong> (ATK <span id="fighterAtk">4</span>)</div>
             <div class="sub">Creation &amp; loss grant XP</div>
           </div>
           <div class="stat-pill">
@@ -205,8 +221,8 @@
         </div>
         <div class="btn-grid">
           <button id="buildFighterBtn" onclick="buildFighter()" disabled>
-            + Fighter
-            <span class="btn-cost" id="fighterCostText">25 Stone • +5 XP on build</span>
+            + Front Line
+            <span class="btn-cost" id="fighterCostText">25 Minerals • +5 XP on build</span>
           </button>
           <button id="toggleCombatBtn" onclick="toggleCombat()" disabled>
             Engage Resistance: OFF
@@ -249,7 +265,7 @@
         <div class="skill-row">
           <div>
             <strong>Shock Doctrine</strong> <span class="sub">(Lv <span id="lvlCom">0</span>)</span><br />
-            <span class="sub">+3 Fighter ATK &amp; +25% XP from combat/units.</span>
+            <span class="sub">+3 Front Line ATK &amp; +25% XP from combat/units.</span>
           </div>
           <button id="skillComBtn" onclick="buySkill('combat')">Upgrade (25 XP)</button>
         </div>
