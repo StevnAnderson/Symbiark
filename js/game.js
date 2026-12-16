@@ -12,13 +12,19 @@ const STEP_NAMES = ["Walking to node", "Gathering", "Returning to base", "Turnin
 
 const state = {
   planetIndex: 0,
-  wood: 0,
+  wood: 99,
   stone: 0,
   xp: 0,
   tribute: 0,
   bases: 1,
   baseCost: 300,
   gathererCost: 30,
+  workerBuild: {
+    active: false,
+    elapsed: 0,
+    duration: 20,
+    type: "wood"
+  },
   quarryBuilt: false,
   quarryCost: 80,
   splitStone: false,
@@ -102,14 +108,24 @@ function gainXp(amount) {
   state.xp += amount * getXpMult();
 }
 
-function buyGatherer() {
-  if (state.wood < state.gathererCost || state.gatherers.length >= maxGatherers()) return;
+function canStartWorkerBuild() {
+  return !state.workerBuild.active && state.wood >= state.gathererCost && state.gatherers.length < maxGatherers();
+}
+
+function startWorkerBuild(auto = false) {
+  if (!canStartWorkerBuild()) return false;
   state.wood -= state.gathererCost;
   const type = (state.quarryBuilt && state.splitStone && state.gatherers.length % 2 === 1) ? "stone" : "wood";
-  state.gatherers.push(createGatherer(type));
+  state.workerBuild.active = true;
+  state.workerBuild.elapsed = 0;
+  state.workerBuild.type = type;
   state.gathererCost = Math.floor(state.gathererCost * 1.12);
-  gainXp(2);
-  log(`Recruited a gatherer (${type}).`);
+  log(auto ? `Auto-build started: gatherer (${type}).` : `Building a gatherer (${type})...`);
+  return true;
+}
+
+function buyGatherer() {
+  if (!startWorkerBuild(false)) return;
   render();
 }
 
@@ -196,12 +212,14 @@ function launchNewPlanet() {
   state.planetIndex += 1;
   const scale = Math.pow(1.8, state.planetIndex);
 
-  state.wood = 0;
+  state.wood = 99;
   state.stone = 0;
   state.tribute = 0;
   state.bases = 1;
   state.baseCost = 300;
   state.gathererCost = 30;
+  state.workerBuild.active = false;
+  state.workerBuild.elapsed = 0;
   state.quarryBuilt = false;
   state.splitStone = false;
   state.fighters = 0;
@@ -213,7 +231,7 @@ function launchNewPlanet() {
   state.tributeTimer = 0;
   state.research = 0;
   state.researchTarget = 3 + state.planetIndex;
-  state.gatherers = [createGatherer("wood"), createGatherer("wood"), createGatherer("wood")];
+  state.gatherers = [];
 
   log(`Warped to ${PLANETS[state.planetIndex] || "Deep Sector " + (state.planetIndex + 1)}!`);
   render();
@@ -253,13 +271,21 @@ function tick(dt) {
     }
   }
 
-  // Auto-gatherer via Tribute
-  if (state.autoGatherer && state.wood >= state.gathererCost && state.gatherers.length < maxGatherers()) {
-    const type = (state.quarryBuilt && state.splitStone && state.gatherers.length % 2 === 1) ? "stone" : "wood";
-    state.wood -= state.gathererCost;
-    state.gatherers.push(createGatherer(type));
-    state.gathererCost = Math.floor(state.gathererCost * 1.12);
-    gainXp(2);
+  // Worker build progress
+  if (state.workerBuild.active) {
+    state.workerBuild.elapsed += dt;
+    if (state.workerBuild.elapsed >= state.workerBuild.duration) {
+      state.workerBuild.active = false;
+      state.workerBuild.elapsed = 0;
+      state.gatherers.push(createGatherer(state.workerBuild.type));
+      gainXp(2);
+      log(`Gatherer ready (${state.workerBuild.type}).`);
+    }
+  }
+
+  // Auto-gatherer via Tribute (starts builds when affordable)
+  if (state.autoGatherer && !state.workerBuild.active && canStartWorkerBuild()) {
+    startWorkerBuild(true);
   }
 
   // Combat tick every 1s
@@ -310,6 +336,15 @@ function renderScene(stepDurs) {
   const layer = document.getElementById("workerLayer");
   const stoneNode = document.getElementById("nodeStone");
   if (!layer) return;
+
+  const buildWrap = document.getElementById("workerBuildWrap");
+  const buildBar = document.getElementById("workerBuildBar");
+  if (buildWrap && buildBar) {
+    const active = state.workerBuild.active;
+    buildWrap.classList.toggle("active", active);
+    const pct = active ? Math.min(100, (state.workerBuild.elapsed / state.workerBuild.duration) * 100) : 0;
+    buildBar.style.width = `${pct}%`;
+  }
 
   if (stoneNode) {
     stoneNode.classList.toggle("active", state.quarryBuilt);
@@ -399,12 +434,18 @@ function render() {
   const durs = stepDurs.map(d => d.toFixed(1) + "s");
   document.getElementById("cycleInfo").textContent = `Loop: ${durs.join(" / ")} (+${getCarryAmount()})`;
 
-  document.getElementById("buyGathererBtn").disabled =
-    state.wood < state.gathererCost || state.gatherers.length >= maxGatherers();
-  document.getElementById("gathererCostText").textContent =
-    state.gatherers.length >= maxGatherers()
-      ? "Base capacity full (build a Base)"
-      : `${state.gathererCost} Wood • Cap ${maxGatherers()}`;
+  const canBuildWorker = canStartWorkerBuild();
+  const buildBtn = document.getElementById("buyGathererBtn");
+  buildBtn.disabled = !canBuildWorker;
+  const buildText = document.getElementById("gathererCostText");
+  if (state.gatherers.length >= maxGatherers()) {
+    buildText.textContent = "Base capacity full (build a Base)";
+  } else if (state.workerBuild.active) {
+    const secs = Math.max(0, Math.ceil(state.workerBuild.duration - state.workerBuild.elapsed));
+    buildText.textContent = `Building... ${secs}s • ${state.gathererCost} Wood next`;
+  } else {
+    buildText.textContent = `${state.gathererCost} Wood • 20s build • Cap ${maxGatherers()}`;
+  }
 
   document.getElementById("buyBaseBtn").disabled = state.wood < state.baseCost;
   document.getElementById("baseCostText").textContent = `${state.baseCost} Wood (+10 cap)`;
@@ -484,9 +525,9 @@ function render() {
     `Requires ${state.researchTarget} Star Chart Research (Keeps XP & Skills)`;
 }
 
-// Start with 3 wood gatherers
-state.gatherers = [createGatherer("wood"), createGatherer("wood"), createGatherer("wood")];
-log("Landed on Planet I with 1 Base and 3 Gatherers.");
+// Start with 0 workers and enough wood to build 3
+state.gatherers = [];
+log("Landed on Planet I with 1 Base and 0 Gatherers (wood for 3).");
 render();
 
 let lastTime = performance.now();

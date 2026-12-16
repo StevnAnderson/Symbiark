@@ -322,6 +322,26 @@ button:disabled {
   image-rendering: auto;
   filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));
 }
+.build-bar-wrap {
+  width: 70%;
+  height: 6px;
+  margin: 0 auto 4px auto;
+  background: rgba(11, 15, 23, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.build-bar-wrap.active {
+  opacity: 1;
+}
+.build-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.1s linear;
+}
 .base-label, .node-label {
   margin-top: 4px;
   font-size: 10px;
