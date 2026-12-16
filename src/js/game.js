@@ -34,12 +34,14 @@ const state = {
   quarryCost: 80,
   splitStone: false,
   fighters: 0,
+  arkUpgrades: {},
   fighting: false,
   conquered: false,
   enemyMaxHp: 120,
   enemyHp: 120,
   enemyDps: 3,
   tributeTimer: 0, // seconds toward 60s payout
+  autoGathererOwned: false,
   autoGatherer: false,
   research: 0,
   researchTarget: 3,
@@ -218,10 +220,18 @@ function buySkill(branch) {
 }
 
 function buyAutoGatherer() {
-  if (state.autoGatherer || state.tribute < 1) return;
+  if (state.autoGathererOwned || state.tribute < 1) return;
   state.tribute -= 1;
+  state.autoGathererOwned = true;
   state.autoGatherer = true;
-  log("Unlocked Auto-Gatherer using Tribute!");
+  log("Unlocked Auto-Gatherer using Tribute! Toggle it from the Base tab.");
+  render();
+}
+
+function toggleAutoGatherer() {
+  if (!state.autoGathererOwned) return;
+  state.autoGatherer = !state.autoGatherer;
+  log(state.autoGatherer ? "Auto-Gatherer enabled." : "Auto-Gatherer disabled.");
   render();
 }
 
@@ -552,6 +562,13 @@ function render() {
     buildText.textContent = `${state.gathererCost} Wood • 20s build • Cap ${maxGatherers()}`;
   }
 
+  const autoToggleBtn = document.getElementById("toggleAutoGathererBtn");
+  autoToggleBtn.disabled = !state.autoGathererOwned;
+  autoToggleBtn.firstChild.textContent = state.autoGatherer ? "Auto: ON" : "Auto: OFF";
+  document.getElementById("autoGathererToggleText").textContent = state.autoGathererOwned
+    ? "Auto-builds gatherers when affordable"
+    : "Buy Auto-Gatherer to unlock";
+
   document.getElementById("buyBaseBtn").disabled = state.wood < state.baseCost;
   document.getElementById("baseCostText").textContent = `${state.baseCost} Wood (+10 cap)`;
 
@@ -625,9 +642,9 @@ function render() {
 
   // Tribute & Prestige
   const autoBtn = document.getElementById("autoGathererBtn");
-  autoBtn.disabled = state.autoGatherer || state.tribute < 1;
-  document.getElementById("autoGathererCost").textContent = state.autoGatherer
-    ? "Active (Auto-buys gatherers)"
+  autoBtn.disabled = state.autoGathererOwned || state.tribute < 1;
+  document.getElementById("autoGathererCost").textContent = state.autoGathererOwned
+    ? "Owned — toggle in Base tab"
     : "1 Tribute (Auto-buys gatherers)";
 
   const resCost = 2 + state.research;

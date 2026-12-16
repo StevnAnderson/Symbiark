@@ -38,8 +38,46 @@
   </header>
 
   <main class="container">
+    <!-- ARK TAB -->
+    <section class="tab-screen active" id="tab-ark">
+      <div class="card">
+        <div class="card-title">
+          <span>The Ark</span>
+          <span class="sub">Tap a control to navigate</span>
+        </div>
+        <div class="ark-view">
+          <img src="assets/ark.png" alt="Ark control view" class="ark-image" />
+          <button class="ark-hotspot hotspot-log" onclick="switchTab('log')" aria-label="Open Log tab">
+            <span class="ark-hotspot-label">Log</span>
+          </button>
+          <button class="ark-hotspot hotspot-combat" onclick="switchTab('combat')" aria-label="Open Combat tab">
+            <span class="ark-hotspot-label">Combat</span>
+          </button>
+          <button class="ark-hotspot hotspot-planet" onclick="switchTab('planet')" aria-label="Open Planet tab">
+            <span class="ark-hotspot-label">Planet</span>
+          </button>
+          <button class="ark-hotspot hotspot-base" onclick="switchTab('base')" aria-label="Open Base tab">
+            <span class="ark-hotspot-label">Base</span>
+          </button>
+          <button class="ark-hotspot hotspot-skills" onclick="switchTab('skills')" aria-label="Open Skills tab">
+            <span class="ark-hotspot-label">Skills</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card" id="arkUpgrades">
+        <div class="card-title">
+          <span>Ark Upgrades</span>
+          <span class="sub">Persistent across planets and solar systems</span>
+        </div>
+        <div class="upgrade-list">
+          <div class="upgrade-empty">No permanent Ark upgrades available yet.</div>
+        </div>
+      </div>
+    </section>
+
     <!-- PLANET TAB (animated gather loop) -->
-    <section class="tab-screen active" id="tab-planet">
+    <section class="tab-screen" id="tab-planet">
       <div class="card">
         <div class="card-title">
           <span>Planet Surface</span>
@@ -48,6 +86,9 @@
         <div class="scene" id="scene">
           <div class="scene-sky">
             <div class="star s1"></div><div class="star s2"></div><div class="star s3"></div>
+            <button class="ark-link" onclick="switchTab('ark')" title="Open Ark tab" aria-label="Open Ark tab">
+              <img src="assets/ark-link.png" alt="Ark" />
+            </button>
           </div>
           <div class="scene-ground"></div>
 
@@ -126,6 +167,10 @@
           <button id="buyGathererBtn" onclick="buyGatherer()">
             + Gatherer
             <span class="btn-cost" id="gathererCostText">30 Wood • Cap 10/base</span>
+          </button>
+          <button id="toggleAutoGathererBtn" onclick="toggleAutoGatherer()" disabled>
+            Auto: OFF
+            <span class="btn-cost" id="autoGathererToggleText">Buy Auto-Gatherer to unlock</span>
           </button>
           <button id="buyBaseBtn" onclick="buyBase()">
             + Mining Base
@@ -240,7 +285,10 @@
   </main>
 
   <nav class="tab-bar" id="tabBar">
-    <button class="tab-btn active" data-tab="planet" onclick="switchTab('planet')">
+    <button class="tab-btn active" data-tab="ark" onclick="switchTab('ark')">
+      <span class="tab-icon">✧</span><span class="tab-label">Ark</span>
+    </button>
+    <button class="tab-btn" data-tab="planet" onclick="switchTab('planet')">
       <span class="tab-icon">⌂</span><span class="tab-label">Planet</span>
     </button>
     <button class="tab-btn" data-tab="base" onclick="switchTab('base')">
