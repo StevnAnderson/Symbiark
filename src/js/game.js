@@ -46,6 +46,8 @@ const state = {
   gatherers: []
 };
 
+window.SYMBIARK_DEFAULT_STATE = JSON.parse(JSON.stringify(state));
+
 function log(msg) {
   const box = document.getElementById("logBox");
   const line = document.createElement("div");
@@ -238,6 +240,7 @@ function launchNewPlanet() {
 }
 
 let combatAccum = 0;
+let saveAccum = 0;
 
 function tick(dt) {
   const durations = getStepDurations();
@@ -327,6 +330,12 @@ function tick(dt) {
       state.tribute += payout;
       log(`Received +${payout} Tribute from conquered planet.`);
     }
+  }
+
+  saveAccum += dt;
+  if (saveAccum >= 10) {
+    saveAccum = 0;
+    saveGame();
   }
 
   render();
@@ -525,9 +534,14 @@ function render() {
     `Requires ${state.researchTarget} Star Chart Research (Keeps XP & Skills)`;
 }
 
-// Start with 0 workers and enough wood to build 3
-state.gatherers = [];
-log("Landed on Planet I with 1 Base and 0 Gatherers (wood for 3).");
+const loadedExistingSave = loadGame();
+if (!loadedExistingSave) {
+  // Start with 0 workers and enough wood to build 3
+  state.gatherers = [];
+  log("Landed on Planet I with 1 Base and 0 Gatherers (wood for 3).");
+} else {
+  log("Progress restored from local save.");
+}
 render();
 
 let lastTime = performance.now();
