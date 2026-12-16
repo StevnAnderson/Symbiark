@@ -426,6 +426,25 @@ button:disabled {
 .rock.r2 { width: 36px; height: 28px; left: 30px; background: #6b7688; }
 .rock.r3 { width: 22px; height: 16px; left: 56px; }
 
+/* Front Line units */
+.frontliner {
+  position: absolute;
+  width: 18px;
+  height: 27px;
+  transform: translate(-50%, -100%);
+  z-index: 4;
+  background-image: url("../assets/frontliner.png");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,0.5));
+  transition: left 0.1s linear, top 0.1s linear;
+  pointer-events: none;
+}
+.frontliner.marching-out {
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,0.5)) brightness(1.05);
+}
+
 /* Workers */
 .worker {
   position: absolute;

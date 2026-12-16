@@ -1,7 +1,7 @@
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v3" : "symbiark.save.v3";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2"] : ["symbiark.save.v1", "symbiark.save.v2"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v4" : "symbiark.save.v4";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3"];
 
 let lastSavedAt = 0;
 
@@ -16,9 +16,11 @@ function applyLoadedState(target, loaded) {
     ...defaults,
     ...loaded,
     workerBuild: { ...defaults.workerBuild, ...(loaded.workerBuild || {}) },
+    frontlinerBuild: { ...defaults.frontlinerBuild, ...(loaded.frontlinerBuild || {}) },
     skills: { ...defaults.skills, ...(loaded.skills || {}) },
     arkUpgrades: { ...(defaults.arkUpgrades || {}), ...(loaded.arkUpgrades || {}) },
-    gatherers: Array.isArray(loaded.gatherers) ? loaded.gatherers : defaults.gatherers
+    gatherers: Array.isArray(loaded.gatherers) ? loaded.gatherers : defaults.gatherers,
+    frontliners: Array.isArray(loaded.frontliners) ? loaded.frontliners : defaults.frontliners
   };
 
   Object.keys(target).forEach(key => {
@@ -55,6 +57,34 @@ function migrateSave(save) {
       save.state.workerBuildSpeedLevel = 0;
     }
     save.version = 3;
+  }
+
+  // v3 -> v4: front line units become buildable/movable entities.
+  if (save.version < 4) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    if (!Array.isArray(save.state.frontliners)) {
+      const count = Math.max(0, Math.floor(Number(save.state.fighters) || 0));
+      save.state.frontliners = Array.from({ length: count }, (_, i) => {
+        const col = i % 5;
+        const row = Math.floor(i / 5);
+        return {
+          phase: save.state.fighting && !save.state.conquered ? 'offscreen' : 'ready',
+          x: 62 + (col * 3),
+          y: 66 - (row * 2),
+          targetX: 62 + (col * 3),
+          targetY: 66 - (row * 2),
+          bob: Math.random() * Math.PI * 2
+        };
+      });
+    }
+    if (!save.state.frontlinerBuild || typeof save.state.frontlinerBuild !== "object") {
+      save.state.frontlinerBuild = { active: false, elapsed: 0, duration: 20 };
+    }
+    if (typeof save.state.frontlinerBuildSpeedLevel !== "number") {
+      save.state.frontlinerBuildSpeedLevel = 0;
+    }
+    save.state.fighters = Array.isArray(save.state.frontliners) ? save.state.frontliners.length : (Number(save.state.fighters) || 0);
+    save.version = 4;
   }
 
   return save;

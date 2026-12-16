@@ -35,6 +35,13 @@ const state = {
   quarryCost: 80,
   splitStone: false,
   fighters: 0,
+  frontliners: [],
+  frontlinerBuild: {
+    active: false,
+    elapsed: 0,
+    duration: 20
+  },
+  frontlinerBuildSpeedLevel: 0,
   arkUpgrades: {
     startingWorkers: 0
   },
@@ -108,6 +115,81 @@ function getFighterCost() {
   return Math.floor(25 * Math.pow(1.15, state.fighters));
 }
 
+function getFrontlinerTarget(index) {
+  const col = index % 5;
+  const row = Math.floor(index / 5);
+  return {
+    x: 62 + (col * 3),
+    y: 66 - (row * 2) // a little up from base (base is y 68)
+  };
+}
+
+function createFrontliner() {
+  const idx = state.frontliners.length;
+  const target = getFrontlinerTarget(idx);
+  return {
+    phase: state.fighting ? 'march_out' : 'march_in',
+    x: 50,
+    y: 68,
+    targetX: target.x,
+    targetY: target.y,
+    bob: Math.random() * Math.PI * 2
+  };
+}
+
+function syncFightersCount() {
+  state.fighters = state.frontliners.length;
+}
+
+function updateFrontliners(dt) {
+  const speed = 18; // percent per second
+  state.frontliners.forEach((f, i) => {
+    const target = getFrontlinerTarget(i);
+    f.targetX = target.x;
+    f.targetY = target.y;
+    f.bob = (f.bob || 0) + dt;
+
+    if (f.phase === 'march_in') {
+      const dx = f.targetX - f.x;
+      const dy = f.targetY - f.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 0.5) {
+        f.x = f.targetX; f.y = f.targetY; f.phase = 'ready';
+      } else {
+        const step = Math.min(dist, speed * dt);
+        f.x += (dx / dist) * step;
+        f.y += (dy / dist) * step;
+      }
+    } else if (f.phase === 'ready') {
+      // small idle movement
+      f.x = f.targetX + Math.sin(f.bob * 2 + i) * 0.3;
+      f.y = f.targetY + Math.sin(f.bob * 3 + i) * 0.2;
+      if (state.fighting && !state.conquered) f.phase = 'march_out';
+    } else if (f.phase === 'march_out') {
+      const exitX = 108;
+      const exitY = f.targetY - 1;
+      const dx = exitX - f.x;
+      const dy = exitY - f.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 0.5) {
+        f.x = exitX; f.y = exitY; f.phase = 'offscreen';
+      } else {
+        const step = Math.min(dist, speed * dt);
+        f.x += (dx / dist) * step;
+        f.y += (dy / dist) * step;
+      }
+    } else if (f.phase === 'offscreen') {
+      f.x = 108;
+      f.y = f.targetY - 1;
+      if (!state.fighting || state.conquered) f.phase = 'march_in';
+    }
+  });
+}
+
+function canStartFrontlinerBuild() {
+  return !state.frontlinerBuild.active && state.quarryBuilt && state.stone >= getFighterCost();
+}
+
 function getXpMult() {
   return 1 + state.skills.combat * 0.25;
 }
@@ -122,7 +204,21 @@ function getWorkerBuildDuration() {
 }
 
 function getWorkerBuildSpeedCost() {
-  return Math.floor(60 * Math.pow(1.8, state.workerBuildSpeedLevel || 0));
+  return {
+    wood: Math.floor(60 * Math.pow(1.8, state.workerBuildSpeedLevel || 0)),
+    stone: Math.floor(25 * Math.pow(1.7, state.workerBuildSpeedLevel || 0))
+  };
+}
+
+function getFrontlinerBuildDuration() {
+  return Math.max(5, Math.round(20 * Math.pow(0.85, state.frontlinerBuildSpeedLevel || 0)));
+}
+
+function getFrontlinerBuildSpeedCost() {
+  return {
+    wood: Math.floor(80 * Math.pow(1.8, state.frontlinerBuildSpeedLevel || 0)),
+    stone: Math.floor(40 * Math.pow(1.7, state.frontlinerBuildSpeedLevel || 0))
+  };
 }
 
 function getArkStartingWorkers() {
@@ -206,8 +302,9 @@ function buyBase() {
 function buyWorkerBuildSpeed() {
   if ((state.workerBuildSpeedLevel || 0) >= 8) return;
   const cost = getWorkerBuildSpeedCost();
-  if (state.wood < cost) return;
-  state.wood -= cost;
+  if (state.wood < cost.wood || state.stone < cost.stone) return;
+  state.wood -= cost.wood;
+  state.stone -= cost.stone;
   state.workerBuildSpeedLevel = (state.workerBuildSpeedLevel || 0) + 1;
   const newDuration = getWorkerBuildDuration();
   if (state.workerBuild.active && state.workerBuild.duration > 0) {
@@ -241,17 +338,40 @@ function buildQuarry() {
 
 function buildFighter() {
   const cost = getFighterCost();
-  if (!state.quarryBuilt || state.stone < cost) return;
+  if (!canStartFrontlinerBuild()) return;
   state.stone -= cost;
-  state.fighters += 1;
-  gainXp(5);
-  log("Deployed a Front Line unit (+XP).");
+  state.frontlinerBuild.active = true;
+  state.frontlinerBuild.elapsed = 0;
+  state.frontlinerBuild.duration = getFrontlinerBuildDuration();
+  log("Training a Front Line unit...");
+  render();
+}
+
+function buyFrontlinerBuildSpeed() {
+  if ((state.frontlinerBuildSpeedLevel || 0) >= 8) return;
+  const cost = getFrontlinerBuildSpeedCost();
+  if (state.wood < cost.wood || state.stone < cost.stone) return;
+  state.wood -= cost.wood;
+  state.stone -= cost.stone;
+  state.frontlinerBuildSpeedLevel = (state.frontlinerBuildSpeedLevel || 0) + 1;
+  const newDuration = getFrontlinerBuildDuration();
+  if (state.frontlinerBuild.active && state.frontlinerBuild.duration > 0) {
+    const pct = Math.min(1, state.frontlinerBuild.elapsed / state.frontlinerBuild.duration);
+    state.frontlinerBuild.elapsed = pct * newDuration;
+  }
+  state.frontlinerBuild.duration = newDuration;
+  log(`Front Line drills improved (Lv ${state.frontlinerBuildSpeedLevel}, ${getFrontlinerBuildDuration()}s).`);
   render();
 }
 
 function toggleCombat() {
   if (!state.quarryBuilt || state.conquered) return;
   state.fighting = !state.fighting;
+  if (state.fighting) {
+    state.frontliners.forEach(f => { if (f.phase === 'ready' || f.phase === 'march_in') f.phase = 'march_out'; });
+  } else {
+    state.frontliners.forEach(f => { if (f.phase === 'offscreen' || f.phase === 'march_out') { f.phase = 'march_in'; } });
+  }
   log(state.fighting ? "Engaged planetary resistance!" : "Pulled back from combat.");
   render();
 }
@@ -314,6 +434,9 @@ function launchNewPlanet() {
   state.quarryCost = 80;
   state.splitStone = false;
   state.fighters = 0;
+  state.frontliners = [];
+  state.frontlinerBuild = { active: false, elapsed: 0, duration: getFrontlinerBuildDuration() };
+  state.frontlinerBuildSpeedLevel = 0;
   state.fighting = false;
   state.conquered = false;
   state.enemyMaxHp = Math.round(120 * scale);
@@ -384,6 +507,22 @@ function tick(dt, options = {}) {
     startWorkerBuild(true, offline);
   }
 
+  // Front Line build progress
+  if (state.frontlinerBuild && state.frontlinerBuild.active) {
+    state.frontlinerBuild.elapsed += dt;
+    if (state.frontlinerBuild.elapsed >= state.frontlinerBuild.duration) {
+      state.frontlinerBuild.active = false;
+      state.frontlinerBuild.elapsed = 0;
+      const fl = createFrontliner();
+      state.frontliners.push(fl);
+      syncFightersCount();
+      gainXp(5);
+      emit("Front Line unit ready.");
+    }
+  }
+
+  updateFrontliners(dt);
+
   // Combat tick every 1s
   if (state.fighting && !state.conquered) {
     combatAccum += dt;
@@ -392,11 +531,17 @@ function tick(dt, options = {}) {
       const totalAtk = state.fighters * getFighterAtk();
       state.enemyHp -= totalAtk;
 
-      // Enemy counterattacks fighters
-      if (state.fighters > 0) {
-        const losses = Math.min(state.fighters, Math.floor((state.enemyDps + Math.random() * 2) / 6));
+      // Enemy counterattacks Front Line
+      if (state.frontliners.length > 0) {
+        const losses = Math.min(state.frontliners.length, Math.floor((state.enemyDps + Math.random() * 2) / 6));
         if (losses > 0) {
-          state.fighters -= losses;
+          // remove offscreen/marching_out first (they're in combat)
+          for (let i = 0; i < losses; i++) {
+            let idx = state.frontliners.findIndex(f => f.phase === 'offscreen' || f.phase === 'march_out');
+            if (idx === -1) idx = state.frontliners.length - 1;
+            if (idx >= 0) state.frontliners.splice(idx, 1);
+          }
+          syncFightersCount();
           gainXp(losses * 4);
           emit(`${losses} Front Line unit(s) lost in skirmish (+XP).`);
         }
@@ -406,6 +551,7 @@ function tick(dt, options = {}) {
         state.enemyHp = 0;
         state.conquered = true;
         state.fighting = false;
+        state.frontliners.forEach(f => { f.phase = 'march_in'; });
         gainXp(40 * (state.planetIndex + 1));
         emit("Resistance conquered! Planet now pays Tribute every 60 seconds.");
       }
@@ -577,8 +723,27 @@ function renderScene(stepDurs) {
     el.className = `worker ${g.resource}${carrying ? " carrying" : ""}${depositing ? " depositing" : ""}${faceLeft ? " face-left" : ""}${facingBack ? " facing-back" : ""}`;
     el.style.left = `${x + spreadX}%`;
     el.style.top = `${y + spreadY}%`;
-    el.title = `Gatherer #${i + 1} (${g.resource}) - ${STEP_NAMES[g.step]}`;
+    const resourceName = g.resource === "stone" ? "minerals" : "biomass";
+    el.title = `Gatherer #${i + 1} (${resourceName}) - ${STEP_NAMES[g.step]}`;
   });
+
+  // Front Line units
+  const flLayer = document.getElementById("frontlinerLayer");
+  if (flLayer) {
+    if (flLayer.childElementCount !== state.frontliners.length) {
+      flLayer.innerHTML = state.frontliners.map((_, i) => `<div class="frontliner" id="frontliner-${i}"></div>`).join("");
+    }
+    state.frontliners.forEach((f, i) => {
+      const el = document.getElementById(`frontliner-${i}`);
+      if (!el) return;
+      const marchingOut = f.phase === 'march_out' || f.phase === 'offscreen';
+      el.className = `frontliner${marchingOut ? ' marching-out' : ''}`;
+      el.style.left = `${f.x}%`;
+      el.style.top = `${f.y}%`;
+      el.style.opacity = f.phase === 'offscreen' ? '0' : '1';
+      el.title = `Front Line #${i + 1} (${f.phase.replace('_', ' ')})`;
+    });
+  }
 }
 
 function render() {
@@ -632,11 +797,22 @@ function render() {
   const speedBtn = document.getElementById("workerSpeedBtn");
   if (speedBtn) {
     const maxed = (state.workerBuildSpeedLevel || 0) >= 8;
-    speedBtn.disabled = maxed || state.wood < speedCost;
+    speedBtn.disabled = maxed || state.wood < speedCost.wood || state.stone < speedCost.stone;
     speedBtn.firstChild.textContent = maxed ? "Assembly Line (MAX)" : "Assembly Line";
     document.getElementById("workerSpeedCost").textContent = maxed
       ? `Maxed • Worker build time ${getWorkerBuildDuration()}s`
-      : `${speedCost} Biomass • -15% build time (Lv ${state.workerBuildSpeedLevel || 0}, now ${getWorkerBuildDuration()}s)`;
+      : `${speedCost.wood} Biomass + ${speedCost.stone} Minerals • -15% build time (Lv ${state.workerBuildSpeedLevel || 0}, now ${getWorkerBuildDuration()}s)`;
+  }
+
+  const flSpeedCost = getFrontlinerBuildSpeedCost();
+  const flSpeedBtn = document.getElementById("frontlinerSpeedBtn");
+  if (flSpeedBtn) {
+    const maxed = (state.frontlinerBuildSpeedLevel || 0) >= 8;
+    flSpeedBtn.disabled = maxed || state.wood < flSpeedCost.wood || state.stone < flSpeedCost.stone;
+    flSpeedBtn.firstChild.textContent = maxed ? "Front Line Drills (MAX)" : "Front Line Drills";
+    document.getElementById("frontlinerSpeedCost").textContent = maxed
+      ? `Maxed • Front line build time ${getFrontlinerBuildDuration()}s`
+      : `${flSpeedCost.wood} Biomass + ${flSpeedCost.stone} Minerals • -15% build time (Lv ${state.frontlinerBuildSpeedLevel || 0}, now ${getFrontlinerBuildDuration()}s)`;
   }
 
   const cannotQuarryYet = !state.quarryBuilt && !hasActiveGatherer();
@@ -673,8 +849,15 @@ function render() {
     `${Math.max(0, (state.enemyHp / state.enemyMaxHp) * 100)}%`;
 
   const fighterCost = getFighterCost();
-  document.getElementById("buildFighterBtn").disabled = !state.quarryBuilt || state.stone < fighterCost;
-  document.getElementById("fighterCostText").textContent = `${fighterCost} Minerals • +5 XP on build`;
+  const canBuildFrontliner = canStartFrontlinerBuild();
+  const buildFighterBtn = document.getElementById("buildFighterBtn");
+  buildFighterBtn.disabled = !canBuildFrontliner;
+  if (state.frontlinerBuild && state.frontlinerBuild.active) {
+    const secs = Math.max(0, Math.ceil(state.frontlinerBuild.duration - state.frontlinerBuild.elapsed));
+    document.getElementById("fighterCostText").textContent = `Training... ${secs}s • ${fighterCost} Minerals next`;
+  } else {
+    document.getElementById("fighterCostText").textContent = `${fighterCost} Minerals • ${getFrontlinerBuildDuration()}s build`;
+  }
 
   const combatBtn = document.getElementById("toggleCombatBtn");
   combatBtn.disabled = !state.quarryBuilt || state.conquered;
@@ -747,6 +930,8 @@ if (!loadedExistingSave) {
   const workerText = startingWorkers === 1 ? "1 Gatherer" : `${startingWorkers} Gatherers`;
   log(`Landed on Planet I with 1 Base and ${workerText} (biomass for 3).`);
 } else {
+  if (!Array.isArray(state.frontliners)) state.frontliners = [];
+  syncFightersCount();
   log("Progress restored from local save.");
   applyOfflineProgressSeconds((Date.now() - getLastSavedAt()) / 1000, "away");
 }

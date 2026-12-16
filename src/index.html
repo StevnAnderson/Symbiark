@@ -129,6 +129,8 @@
 
           <!-- Workers injected by JS -->
           <div id="workerLayer"></div>
+          <!-- Front Line units injected by JS -->
+          <div id="frontlinerLayer"></div>
         </div>
         <div class="scene-legend">
           <span><span class="dot wood"></span>Biomass gatherer</span>
@@ -194,7 +196,11 @@
         <div class="btn-grid">
           <button id="workerSpeedBtn" onclick="buyWorkerBuildSpeed()">
             Assembly Line
-            <span class="btn-cost" id="workerSpeedCost">60 Biomass • -15% worker build time</span>
+            <span class="btn-cost" id="workerSpeedCost">60 Biomass + 25 Minerals • -15% worker build time</span>
+          </button>
+          <button id="frontlinerSpeedBtn" onclick="buyFrontlinerBuildSpeed()">
+            Front Line Drills
+            <span class="btn-cost" id="frontlinerSpeedCost">80 Biomass + 40 Minerals • -15% front line build time</span>
           </button>
         </div>
       </div>
