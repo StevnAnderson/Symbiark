@@ -6,8 +6,8 @@ const PLANETS = [
   "Planet V: Obsidian Halo"
 ];
 
-// 4-step base durations in seconds: Walk (3s), Gather (3s), Return (3s), Turn-in (1s)
-const BASE_STEPS = [3, 3, 3, 1];
+// 4-step base durations in seconds: Walk (3s), Gather (4s), Return (3s), Turn-in (0s)
+const BASE_STEPS = [3, 4, 3, 0];
 const STEP_NAMES = ["Walking to node", "Gathering", "Returning to base", "Turning in"];
 
 const state = {
@@ -74,7 +74,7 @@ function getStepDurations() {
     Math.max(0.6, BASE_STEPS[0] * moveMult),
     Math.max(0.6, BASE_STEPS[1] * gatherMult),
     Math.max(0.6, BASE_STEPS[2] * moveMult),
-    Math.max(0.3, BASE_STEPS[3] * moveMult)
+    Math.max(0, BASE_STEPS[3] * moveMult)
   ];
 }
 
@@ -228,9 +228,13 @@ function tick(dt) {
   // Update gatherers through 4-step loop
   for (const g of state.gatherers) {
     g.elapsed += dt;
-    const stepDur = durations[g.step];
-    if (g.elapsed >= stepDur) {
-      g.elapsed -= stepDur;
+    let safety = 0;
+    while (safety < 8) {
+      const stepDur = durations[g.step];
+      if (stepDur > 0 && g.elapsed < stepDur) break;
+      if (stepDur > 0) g.elapsed -= stepDur;
+      else g.elapsed = 0;
+
       if (g.step === 3) {
         // Step 4 complete: turn in resource
         if (g.resource === "stone" && state.quarryBuilt) {
@@ -242,6 +246,10 @@ function tick(dt) {
       } else {
         g.step += 1;
       }
+
+      safety++;
+      // If next step has non-zero duration, let normal timing apply
+      if (durations[g.step] > 0) break;
     }
   }
 
