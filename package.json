@@ -1,0 +1,12 @@
+{
+  "name": "symbiark",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.js",
+    "dev": "npm run build && npx --yes serve dist/dev -l 3001",
+    "prod": "npm run build && npx --yes serve dist/prod -l 3002",
+    "deploy:dev": "npm run build && surge dist/dev dev-symbiark.surge.sh",
+    "deploy:prod": "npm run build && surge dist/prod symbiark.surge.sh"
+  }
+}
