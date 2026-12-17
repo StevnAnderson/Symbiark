@@ -19,6 +19,7 @@ function applyLoadedState(target, loaded) {
     frontlinerBuild: { ...defaults.frontlinerBuild, ...(loaded.frontlinerBuild || {}) },
     skills: { ...defaults.skills, ...(loaded.skills || {}) },
     arkUpgrades: { ...(defaults.arkUpgrades || {}), ...(loaded.arkUpgrades || {}) },
+    frontline: { ...(defaults.frontline || { stage: 0, progress: 0, established: false }), ...(loaded.frontline || {}) },
     gatherers: Array.isArray(loaded.gatherers) ? loaded.gatherers : defaults.gatherers,
     frontliners: Array.isArray(loaded.frontliners) ? loaded.frontliners : defaults.frontliners
   };

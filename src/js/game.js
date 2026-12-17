@@ -62,6 +62,12 @@ const state = {
     industry: 0,
     combat: 0
   },
+  frontline: {
+    stage: 0, // 0 atmosphere, 1 water, 2 life, 3 establish ready, 4 established
+    progress: 0,
+    established: false,
+    deployed: false
+  },
   gatherers: []
 };
 
@@ -115,6 +121,72 @@ function getFighterAtk() {
 
 function getFighterCost() {
   return Math.floor(25 * Math.pow(1.15, state.fighters));
+}
+
+const FRONTLINE_STAGES = [
+  { key: 'atmosphere', label: 'Create Atmosphere', target: 120, image: 'assets/frontline-1.png' },
+  { key: 'water', label: 'Create Water', target: 180, image: 'assets/frontline-2.png' },
+  { key: 'life', label: 'Create Life', target: 240, image: 'assets/frontline-3.png' },
+  { key: 'establish', label: 'Establish Civilization', target: 0, image: 'assets/frontline-4.png' },
+  { key: 'done', label: 'Civilization Established', target: 0, image: 'assets/frontline-5.png' }
+];
+
+function getFrontlineStageDef() {
+  const fl = state.frontline || { stage: 0, progress: 0, established: false, deployed: false };
+  const idx = Math.max(0, Math.min(FRONTLINE_STAGES.length - 1, Math.floor(fl.stage || 0)));
+  return { ...FRONTLINE_STAGES[idx], index: idx };
+}
+
+function getFrontlineRate() {
+  const count = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
+  if (count <= 0) return 0;
+  // More front liners = faster, with mild diminishing returns.
+  return count * 1.5 + Math.max(0, count - 10) * 0.5;
+}
+
+function updateFrontlineProgress(dt, offline = false) {
+  const fl = state.frontline;
+  if (!fl || fl.established) return;
+  if (!fl.deployed) return;
+  const count = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
+  if (count <= 0) return;
+
+  // Stages 0-2 are work stages.
+  if (fl.stage >= 0 && fl.stage <= 2) {
+    const def = FRONTLINE_STAGES[fl.stage];
+    fl.progress += getFrontlineRate() * dt;
+    while (fl.stage >= 0 && fl.stage <= 2 && fl.progress >= FRONTLINE_STAGES[fl.stage].target) {
+      fl.progress -= FRONTLINE_STAGES[fl.stage].target;
+      fl.stage += 1;
+      if (!offline) {
+        if (fl.stage === 1) log('Front Line completed atmosphere generation. Water creation is next.');
+        else if (fl.stage === 2) log('Front Line created stable water systems. Life seeding is next.');
+        else if (fl.stage === 3) log('Front Line seeded life. Planet is ready to Establish (requires 50 Front Liners).');
+      }
+    }
+    if (fl.stage >= 3) fl.progress = 0;
+  }
+}
+
+function toggleFrontlineDeploy() {
+  const fl = state.frontline;
+  if (!fl || fl.established) return;
+  fl.deployed = !fl.deployed;
+  log(fl.deployed ? 'Front Liners deployed to terraform the planet.' : 'Front Liners recalled from terraforming duty.');
+  render();
+}
+
+function establishFrontlineCivilization() {
+  const fl = state.frontline;
+  if (!fl || fl.established) return;
+  const count = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
+  if (fl.stage !== 3 || count < 50) return;
+  fl.established = true;
+  fl.stage = 4;
+  fl.progress = 0;
+  fl.deployed = false;
+  log('Civilization established! Front Liners join the new planetary society. Upgrades will be available here later.');
+  render();
 }
 
 function getFrontlinerTarget(index) {
@@ -404,7 +476,7 @@ function buyAutoGatherer() {
   state.tribute -= 1;
   state.autoGathererOwned = true;
   state.autoGatherer = true;
-  log("Unlocked Auto-Gatherer using Prosperity! Toggle it from the Base tab.");
+  log("Unlocked Auto-Gatherer using Prosperity! Toggle it from the Planet tab.");
   render();
 }
 
@@ -420,7 +492,7 @@ function buyAutoFrontliner() {
   state.tribute -= 2;
   state.autoFrontlinerOwned = true;
   state.autoFrontliner = true;
-  log("Unlocked Auto-Frontliner using Prosperity! Toggle it from the Combat tab.");
+  log("Unlocked Auto-Frontliner using Prosperity! Toggle it from the Front Line tab.");
   render();
 }
 
@@ -552,6 +624,7 @@ function tick(dt, options = {}) {
   }
 
   updateFrontliners(dt);
+  updateFrontlineProgress(dt, offline);
 
   // Combat tick every 1s
   if (state.fighting && !state.conquered) {
@@ -944,14 +1017,14 @@ function render() {
   const autoBtn = document.getElementById("autoGathererBtn");
   autoBtn.disabled = state.autoGathererOwned || state.tribute < 1;
   document.getElementById("autoGathererCost").textContent = state.autoGathererOwned
-    ? "Owned — toggle in Base tab"
+    ? "Owned — toggle on Planet tab"
     : "1 Prosperity (Auto-buys gatherers)";
 
   const autoFrontlinerBtn = document.getElementById("autoFrontlinerBtn");
   if (autoFrontlinerBtn) {
     autoFrontlinerBtn.disabled = state.autoFrontlinerOwned || state.tribute < 2;
     document.getElementById("autoFrontlinerCost").textContent = state.autoFrontlinerOwned
-      ? "Owned — toggle in Combat tab"
+      ? "Owned — toggle on Front Line tab"
       : "2 Prosperity (Auto-builds front line)";
   }
 
@@ -965,6 +1038,59 @@ function render() {
   pBtn.disabled = state.research < state.researchTarget;
   document.getElementById("prestigeHint").textContent =
     `Requires ${state.researchTarget} Star Chart Research (Keeps XP & Skills)`;
+
+  // Front Line terraforming tab
+  const fl = state.frontline || { stage: 0, progress: 0, established: false, deployed: false };
+  const stageDef = getFrontlineStageDef();
+  const stageImage = document.getElementById("frontlineStageImage");
+  if (stageImage) {
+    const desired = stageDef.image;
+    if (stageImage.getAttribute("src") !== desired) stageImage.setAttribute("src", desired);
+    stageImage.alt = stageDef.label;
+  }
+  const stageText = document.getElementById("frontlineStageText");
+  if (stageText) {
+    stageText.textContent = fl.established ? "Civilization established" : `Stage: ${stageDef.label}`;
+  }
+  const flBar = document.getElementById("frontlineProgressBar");
+  const flText = document.getElementById("frontlineProgressText");
+  const flCount = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
+  if (flBar && flText) {
+    if (fl.established) {
+      flBar.style.width = "100%";
+      flText.textContent = "Civilization established. Front Liners have joined the planet. Upgrades coming later.";
+    } else if (fl.stage >= 3) {
+      flBar.style.width = "100%";
+      flText.textContent = `Life seeded. Establish civilization requires 50 Front Liners (${flCount}/50 ready).`;
+    } else {
+      const target = stageDef.target || 1;
+      const pct = Math.max(0, Math.min(100, (fl.progress / target) * 100));
+      flBar.style.width = `${pct}%`;
+      const rate = fl.deployed ? getFrontlineRate() : 0;
+      const remain = Math.max(0, target - fl.progress);
+      const eta = rate > 0 ? ` • ~${Math.ceil(remain / rate)}s` : "";
+      if (!fl.deployed) flText.textContent = `Deploy Front Liners to work on ${stageDef.label.toLowerCase()}. (${flCount} available)`;
+      else if (flCount <= 0) flText.textContent = `No Front Liners available. Build Front Liners to ${stageDef.label.toLowerCase()}.`;
+      else flText.textContent = `${stageDef.label}: ${Math.floor(fl.progress)}/${target} (${flCount} Front Liners deployed${eta})`;
+    }
+  }
+  const deployBtn = document.getElementById("frontlineDeployBtn");
+  if (deployBtn) {
+    deployBtn.disabled = !!fl.established;
+    deployBtn.firstChild.textContent = fl.deployed ? "Deploy Front Liners: ON" : "Deploy Front Liners: OFF";
+    document.getElementById("frontlineDeployCost").textContent = fl.established
+      ? "Terraforming complete"
+      : (fl.deployed ? "Front Liners are terraforming (faster with more units)" : "Assign Front Liners to terraform this planet");
+  }
+  const establishBtn = document.getElementById("frontlineEstablishBtn");
+  if (establishBtn) {
+    const canEstablish = !fl.established && fl.stage === 3 && flCount >= 50;
+    establishBtn.disabled = !canEstablish;
+    establishBtn.firstChild.textContent = fl.established ? "Established" : "Establish";
+    document.getElementById("frontlineEstablishCost").textContent = fl.established
+      ? "Civilization is established"
+      : `Requires 50 Front Liners (${flCount}/50)`;
+  }
 
   // Ark upgrades (persistent)
   const arkStartBtn = document.getElementById("arkWorkerStartBtn");

@@ -243,7 +243,7 @@ button:disabled {
   right: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 4px;
   padding: 8px 8px max(8px, env(safe-area-inset-bottom));
   background: rgba(11, 15, 23, 0.97);
@@ -318,6 +318,52 @@ button:disabled {
   overflow: visible;
   z-index: 6;
   cursor: pointer;
+}
+
+.scene-nav-arrow {
+  position: absolute;
+  top: 40%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 64px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: rgba(255,255,255,0.35);
+  font-size: 44px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 8;
+  text-shadow: 0 1px 6px rgba(0,0,0,0.8);
+}
+.scene-nav-arrow:hover,
+.scene-nav-arrow:focus-visible {
+  color: rgba(255,255,255,0.8);
+  background: rgba(0,0,0,0.12);
+  outline: none;
+}
+.scene-nav-right { right: 6px; }
+.scene-nav-left { left: 6px; }
+
+.frontline-scene {
+  background: #0a0f1a;
+}
+.frontline-stage-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  z-index: 1;
+}
+.frontline-scene .scene-sky,
+.frontline-scene .scene-nav-arrow,
+.frontline-scene .ark-link {
+  z-index: 6;
 }
 .ark-link img {
   display: block;

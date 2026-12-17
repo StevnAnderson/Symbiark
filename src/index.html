@@ -90,6 +90,10 @@
               <img src="assets/ark-link.png" alt="Ark" />
             </button>
           </div>
+
+          <button class="scene-nav-arrow scene-nav-right" onclick="switchTab('frontline')" aria-label="Open Front Line tab" title="Front Line">
+            &#x2192;
+          </button>
           <div class="scene-ground"></div>
 
           <!-- Nodes -->
@@ -197,6 +201,41 @@
           <button id="frontlinerSpeedBtn" onclick="buyFrontlinerBuildSpeed()">
             Front Line Drills
             <span class="btn-cost" id="frontlinerSpeedCost">80 Biomass + 40 Minerals • -15% front line build time</span>
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- FRONT LINE TAB -->
+    <section class="tab-screen" id="tab-frontline">
+      <div class="card">
+        <div class="card-title">
+          <span>Front Line Terraforming</span>
+          <span class="sub" id="frontlineStageText">Stage: Create Atmosphere</span>
+        </div>
+        <div class="scene frontline-scene" id="frontlineScene">
+          <div class="scene-sky">
+            <div class="star s1"></div><div class="star s2"></div><div class="star s3"></div>
+            <button class="ark-link" onclick="switchTab('ark')" title="Open Ark tab" aria-label="Open Ark tab">
+              <img src="assets/ark-link.png" alt="Ark" />
+            </button>
+          </div>
+          <button class="scene-nav-arrow scene-nav-left" onclick="switchTab('planet')" aria-label="Back to Planet tab" title="Back to Planet">&#x2190;</button>
+          <img id="frontlineStageImage" class="frontline-stage-image" src="assets/frontline-1.png" alt="Front line terraforming stage" />
+        </div>
+        <div class="progress-wrap" style="margin-top: 10px;">
+          <div class="progress-bar" id="frontlineProgressBar" style="background:#4ade80; width:0%;"></div>
+        </div>
+        <div class="sub" style="margin-top: 4px;" id="frontlineProgressText">Deploy Front Liners to begin atmosphere creation.</div>
+        <div class="btn-grid" style="margin-top: 10px;">
+          <button id="frontlineDeployBtn" onclick="toggleFrontlineDeploy()">
+            Deploy Front Liners: OFF
+            <span class="btn-cost" id="frontlineDeployCost">Assign Front Liners to terraform this planet</span>
+          </button>
+          <button id="frontlineEstablishBtn" onclick="establishFrontlineCivilization()" disabled>
+            Establish
+            <span class="btn-cost" id="frontlineEstablishCost">Requires 50 Front Liners</span>
           </button>
         </div>
       </div>
@@ -333,6 +372,10 @@
     </button>
     <button class="tab-btn" data-tab="planet" onclick="switchTab('planet')">
       <span class="tab-icon">&#x1FA90;</span><span class="tab-label">Planet</span>
+    </button>
+
+    <button class="tab-btn" data-tab="frontline" onclick="switchTab('frontline')">
+      <span class="tab-icon">&#x2694;</span><span class="tab-label">Front Line</span>
     </button>
     <button class="tab-btn" data-tab="skills" onclick="switchTab('skills')">
       <span class="tab-icon">&#x26A1;</span><span class="tab-label">Skills</span>
