@@ -365,6 +365,18 @@ button:disabled {
 .frontline-scene .ark-link {
   z-index: 6;
 }
+#frontlineUnitLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+.frontliner.fl-unit {
+  width: 16px;
+  height: 24px;
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,0.7));
+}
 .ark-link img {
   display: block;
   width: 100%;
@@ -613,6 +625,26 @@ button:disabled {
   width: 100%;
   height: auto;
 }
+.ark-layer {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ark-space-bg {
+  position: relative;
+  z-index: 0;
+}
+.ark-planet-layer,
+.ark-ship-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.ark-planet-layer { z-index: 1; }
+.ark-ship-layer { z-index: 2; }
 .ark-hotspot {
   position: absolute;
   width: 10%;
@@ -623,7 +655,7 @@ button:disabled {
   border: 2px solid transparent;
   border-radius: 10px;
   line-height: 1;
-  z-index: 2;
+  z-index: 5;
 }
 .ark-hotspot:hover,
 .ark-hotspot:focus-visible {

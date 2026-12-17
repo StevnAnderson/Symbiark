@@ -45,8 +45,10 @@
           <span>The Ark</span>
           <span class="sub">Tap a control to navigate</span>
         </div>
-        <div class="ark-view">
-          <img src="assets/ark.png" alt="Ark control view" class="ark-image" />
+        <div class="ark-view" id="arkView">
+          <img src="assets/ark-space-bg.png" alt="" class="ark-layer ark-space-bg" aria-hidden="true" />
+          <img src="assets/library/planet-library-20261216-231956.png" alt="Selected planet" class="ark-layer ark-planet-layer" id="arkPlanetImage" />
+          <img src="assets/ark-ship-overlay.png" alt="Ark ship" class="ark-layer ark-ship-layer" />
           <button class="ark-hotspot hotspot-main-planet" onclick="switchTab('planet')" aria-label="Open Planet tab">
             <span class="ark-hotspot-label">Enter Planet</span>
           </button>
@@ -231,6 +233,7 @@
           </div>
           <button class="scene-nav-arrow scene-nav-left" onclick="switchTab('planet')" aria-label="Back to Planet tab" title="Back to Planet">&#x2190;</button>
           <img id="frontlineStageImage" class="frontline-stage-image" src="assets/frontline-1.png" alt="Front line terraforming stage" />
+          <div id="frontlineUnitLayer"></div>
         </div>
         <div class="progress-wrap" style="margin-top: 10px;">
           <div class="progress-bar" id="frontlineProgressBar" style="background:#4ade80; width:0%;"></div>
@@ -250,32 +253,17 @@
 
       <div class="card">
         <div class="card-title">
-          <span>Planetary Resistance</span>
-          <span class="sub" id="combatModeText">Requires Quarry + Front Line</span>
+          <span>Front Line Status</span>
+          <span class="sub" id="combatModeText">Build Front Liners and establish civilization</span>
         </div>
         <div class="combat-box">
           <div class="stat-pill">
             <div>Front Line: <strong id="fighterCount">0</strong> (ATK <span id="fighterAtk">4</span>)</div>
-            <div class="sub">Creation &amp; loss grant XP</div>
+            <div class="sub">Creation grants XP</div>
           </div>
-          <div class="stat-pill">
-            <div>Enemy HP: <strong class="c-danger" id="enemyHpText">120 / 120</strong></div>
-            <div class="progress-wrap">
-              <div class="progress-bar enemy" id="enemyBar"></div>
-            </div>
-          </div>
-        </div>
-        <div class="btn-grid">
-          <button id="toggleCombatBtn" onclick="toggleCombat()" disabled>
-            Engage Resistance: OFF
-            <span class="btn-cost">Skirmishes tick every 1s</span>
-          </button>
-        </div>
-        <div class="progress-wrap" style="margin-top: 10px;">
-          <div class="progress-bar tribute" id="tributeBar"></div>
         </div>
         <div class="sub" style="margin-top: 4px;" id="tributeTimerText">
-          Conquer planet to earn Prosperity every 60s.
+          Establish the Front Line to earn Prosperity.
         </div>
       </div>
     </section>

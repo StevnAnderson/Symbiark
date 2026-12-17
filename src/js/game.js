@@ -172,6 +172,19 @@ function toggleFrontlineDeploy() {
   const fl = state.frontline;
   if (!fl || fl.established) return;
   fl.deployed = !fl.deployed;
+  if (fl.deployed) {
+    state.frontliners.forEach(f => {
+      if (f.phase === 'ready' || f.phase === 'march_in') f.phase = 'march_out';
+    });
+  } else {
+    state.frontliners.forEach(f => {
+      if (f.phase === 'frontline' || f.phase === 'march_out' || f.phase === 'offscreen') {
+        f.phase = 'march_in';
+        f.x = 108;
+        f.y = getFrontlinerTarget(0).y;
+      }
+    });
+  }
   log(fl.deployed ? 'Front Liners deployed to terraform the planet.' : 'Front Liners recalled from terraforming duty.');
   render();
 }
@@ -185,7 +198,15 @@ function establishFrontlineCivilization() {
   fl.stage = 4;
   fl.progress = 0;
   fl.deployed = false;
-  log('Civilization established! Front Liners join the new planetary society. Upgrades will be available here later.');
+  state.fighting = false;
+  state.frontliners.forEach(f => {
+    f.phase = 'frontline';
+    f.flx = typeof f.flx === 'number' ? f.flx : Math.random() * 100;
+    f.fly = 88 + Math.random() * 10;
+  });
+  const reward = 2;
+  state.tribute += reward;
+  log(`Civilization established! Front Liners join the new planetary society. +${reward} Prosperity awarded.`);
   render();
 }
 
@@ -201,13 +222,20 @@ function getFrontlinerTarget(index) {
 function createFrontliner() {
   const idx = state.frontliners.length;
   const target = getFrontlinerTarget(idx);
+  const fl = state.frontline || { deployed: false, established: false };
+  const frontlineMode = !!fl.deployed || !!fl.established;
   return {
-    phase: state.fighting ? 'march_out' : 'march_in',
-    x: 50,
-    y: 68,
+    phase: frontlineMode ? 'frontline' : 'march_in',
+    x: frontlineMode ? -5 : 50,
+    y: frontlineMode ? 92 : 68,
     targetX: target.x,
     targetY: target.y,
-    bob: Math.random() * Math.PI * 2
+    bob: Math.random() * Math.PI * 2,
+    flx: -5 - Math.random() * 15,
+    fly: 88 + Math.random() * 10,
+    fldir: Math.random() < 0.5 ? -1 : 1,
+    flspeed: 7 + Math.random() * 7,
+    flturn: Math.random() * 6
   };
 }
 
@@ -217,11 +245,41 @@ function syncFightersCount() {
 
 function updateFrontliners(dt) {
   const speed = 18; // percent per second
+  const fl = state.frontline || { deployed: false, established: false };
+  const frontlineMode = !!fl.deployed || !!fl.established;
   state.frontliners.forEach((f, i) => {
     const target = getFrontlinerTarget(i);
     f.targetX = target.x;
     f.targetY = target.y;
     f.bob = (f.bob || 0) + dt;
+    f.flx = typeof f.flx === 'number' ? f.flx : -5 - Math.random() * 15;
+    f.fly = typeof f.fly === 'number' ? f.fly : 88 + Math.random() * 10;
+    f.fldir = typeof f.fldir === 'number' ? f.fldir : 1;
+    f.flspeed = typeof f.flspeed === 'number' ? f.flspeed : 7 + Math.random() * 7;
+    f.flturn = typeof f.flturn === 'number' ? f.flturn : Math.random() * 6;
+
+    // Deployed/established units live on the Front Line tab and no longer appear on Planet.
+    if (frontlineMode && (f.phase === 'ready' || f.phase === 'march_in' || f.phase === 'offscreen')) {
+      f.phase = 'frontline';
+    }
+
+    if (f.phase === 'frontline') {
+      f.flx += f.fldir * f.flspeed * dt;
+      f.fly += Math.sin(f.bob * 2 + i) * 0.35 * dt;
+      f.fly = Math.max(86, Math.min(97, f.fly));
+      f.flturn -= dt;
+      if (f.flturn <= 0 || f.flx > 105 || f.flx < -5) {
+        f.fldir = f.flx > 100 ? -1 : (f.flx < 0 ? 1 : (Math.random() < 0.5 ? -1 : 1));
+        f.flturn = 2 + Math.random() * 6;
+        f.flspeed = 7 + Math.random() * 7;
+        if (f.flx > 105) f.flx = 105;
+        if (f.flx < -5) f.flx = -5;
+      }
+      f.x = f.flx;
+      f.y = f.fly;
+      if (!frontlineMode) f.phase = 'march_in';
+      return;
+    }
 
     if (f.phase === 'march_in') {
       const dx = f.targetX - f.x;
@@ -235,10 +293,10 @@ function updateFrontliners(dt) {
         f.y += (dy / dist) * step;
       }
     } else if (f.phase === 'ready') {
-      // small idle movement
+      // small idle movement near the base
       f.x = f.targetX + Math.sin(f.bob * 2 + i) * 0.3;
       f.y = f.targetY + Math.sin(f.bob * 3 + i) * 0.2;
-      if (state.fighting && !state.conquered) f.phase = 'march_out';
+      if (fl.deployed || state.fighting) f.phase = 'march_out';
     } else if (f.phase === 'march_out') {
       const exitX = 108;
       const exitY = f.targetY - 1;
@@ -246,7 +304,15 @@ function updateFrontliners(dt) {
       const dy = exitY - f.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist < 0.5) {
-        f.x = exitX; f.y = exitY; f.phase = 'offscreen';
+        f.x = exitX; f.y = exitY;
+        f.phase = frontlineMode ? 'frontline' : 'offscreen';
+        if (frontlineMode) {
+          f.flx = -5 - Math.random() * 15;
+          f.fly = 88 + Math.random() * 10;
+          f.fldir = 1;
+          f.flspeed = 7 + Math.random() * 7;
+          f.flturn = 2 + Math.random() * 6;
+        }
       } else {
         const step = Math.min(dist, speed * dt);
         f.x += (dx / dist) * step;
@@ -255,7 +321,7 @@ function updateFrontliners(dt) {
     } else if (f.phase === 'offscreen') {
       f.x = 108;
       f.y = f.targetY - 1;
-      if (!state.fighting || state.conquered) f.phase = 'march_in';
+      if (!frontlineMode && !state.fighting) f.phase = 'march_in';
     }
   });
 }
@@ -664,16 +730,7 @@ function tick(dt, options = {}) {
     combatAccum = 0;
   }
 
-  // Conquered planet pays Prosperity every 60 seconds
-  if (state.conquered) {
-    state.tributeTimer += dt;
-    if (state.tributeTimer >= 60) {
-      state.tributeTimer -= 60;
-      const payout = 1 + Math.floor(state.planetIndex * 0.5);
-      state.tribute += payout;
-      emit(`Received +${payout} Prosperity from conquered planet.`);
-    }
-  }
+  // Legacy conquered saves: no periodic payout. Prosperity is awarded on Front Line establishment.
 
   if (!offline) {
     saveAccum += dt;
@@ -855,7 +912,23 @@ function renderScene(stepDurs) {
       el.className = `frontliner${marchingOut ? ' marching-out' : ''}`;
       el.style.left = `${f.x}%`;
       el.style.top = `${f.y}%`;
-      el.style.opacity = f.phase === 'offscreen' ? '0' : '1';
+      el.style.opacity = (f.phase === 'offscreen' || f.phase === 'frontline') ? '0' : '1';
+      el.title = `Front Line #${i + 1} (${f.phase.replace('_', ' ')})`;
+    });
+  }
+
+  const flUnitLayer = document.getElementById("frontlineUnitLayer");
+  if (flUnitLayer) {
+    if (flUnitLayer.childElementCount !== state.frontliners.length) {
+      flUnitLayer.innerHTML = state.frontliners.map((_, i) => `<div class="frontliner fl-unit" id="fl-unit-${i}"></div>`).join("");
+    }
+    state.frontliners.forEach((f, i) => {
+      const el = document.getElementById(`fl-unit-${i}`);
+      if (!el) return;
+      const onFrontLine = f.phase === 'frontline';
+      el.style.left = `${onFrontLine ? f.flx : -20}%`;
+      el.style.top = `${onFrontLine ? f.fly : 92}%`;
+      el.style.opacity = onFrontLine ? '1' : '0';
       el.title = `Front Line #${i + 1} (${f.phase.replace('_', ' ')})`;
     });
   }
@@ -868,8 +941,9 @@ function render() {
     `• Bases: ${state.bases} | Gatherers: ${state.gatherers.length}/${maxGatherers()}`;
 
   const badge = document.getElementById("statusBadge");
-  if (state.conquered) {
-    badge.textContent = "Conquered";
+  const established = !!(state.frontline && state.frontline.established);
+  if (state.conquered || established) {
+    badge.textContent = established ? "Established" : "Conquered";
     badge.className = "badge conquered";
   } else {
     badge.textContent = "Contested";
@@ -954,14 +1028,17 @@ function render() {
   // Planet scene: animate workers
   renderScene(stepDurs);
 
-  // Combat UI
+  // Combat / Front Line status UI
   document.getElementById("fighterCount").textContent = state.fighters;
   document.getElementById("fighterAtk").textContent = getFighterAtk();
-  document.getElementById("enemyHpText").textContent = state.conquered
-    ? "DEFEATED"
-    : `${Math.max(0, Math.ceil(state.enemyHp))} / ${state.enemyMaxHp}`;
-  document.getElementById("enemyBar").style.width =
-    `${Math.max(0, (state.enemyHp / state.enemyMaxHp) * 100)}%`;
+  const enemyHpText = document.getElementById("enemyHpText");
+  if (enemyHpText) {
+    enemyHpText.textContent = state.conquered ? "DEFEATED" : `${Math.max(0, Math.ceil(state.enemyHp))} / ${state.enemyMaxHp}`;
+  }
+  const enemyBar = document.getElementById("enemyBar");
+  if (enemyBar) {
+    enemyBar.style.width = `${Math.max(0, (state.enemyHp / state.enemyMaxHp) * 100)}%`;
+  }
 
   const fighterCost = getFighterCost();
   const canBuildFrontliner = canStartFrontlinerBuild();
@@ -984,17 +1061,25 @@ function render() {
   }
 
   const combatBtn = document.getElementById("toggleCombatBtn");
-  combatBtn.disabled = !state.quarryBuilt || state.conquered;
-  combatBtn.firstChild.textContent = state.conquered
-    ? "Planet Conquered"
-    : (state.fighting ? "Engage Resistance: ON" : "Engage Resistance: OFF");
+  if (combatBtn) {
+    combatBtn.disabled = !state.quarryBuilt || state.conquered;
+    combatBtn.firstChild.textContent = state.conquered
+      ? "Planet Conquered"
+      : (state.fighting ? "Engage Resistance: ON" : "Engage Resistance: OFF");
+  }
 
-  // Prosperity timer
-  const tribPct = state.conquered ? Math.min(100, (state.tributeTimer / 60) * 100) : 0;
-  document.getElementById("tributeBar").style.width = `${tribPct}%`;
-  document.getElementById("tributeTimerText").textContent = state.conquered
-    ? `Next Prosperity payout in ${Math.max(0, Math.ceil(60 - state.tributeTimer))}s`
-    : "Conquer planet resistance to unlock 60s Prosperity payouts.";
+  // Prosperity status
+  const tributeBar = document.getElementById("tributeBar");
+  if (tributeBar) {
+    const tribPct = state.conquered ? Math.min(100, (state.tributeTimer / 60) * 100) : 0;
+    tributeBar.style.width = `${tribPct}%`;
+  }
+  const tributeTimerText = document.getElementById("tributeTimerText");
+  if (tributeTimerText) {
+    tributeTimerText.textContent = state.conquered
+      ? `Prosperity received from established civilization.`
+      : "Establish the Front Line to earn Prosperity.";
+  }
 
   // Skills
   const logCost = 20 + state.skills.logistics * 15;
