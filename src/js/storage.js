@@ -1,7 +1,7 @@
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 7;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v5" : "symbiark.save.v5";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v7" : "symbiark.save.v7";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6"];
 
 let lastSavedAt = 0;
 
@@ -19,6 +19,7 @@ function applyLoadedState(target, loaded) {
     frontlinerBuild: { ...defaults.frontlinerBuild, ...(loaded.frontlinerBuild || {}) },
     skills: { ...defaults.skills, ...(loaded.skills || {}) },
     arkUpgrades: { ...(defaults.arkUpgrades || {}), ...(loaded.arkUpgrades || {}) },
+    prosperityUpgrades: { ...(defaults.prosperityUpgrades || {}), ...(loaded.prosperityUpgrades || {}) },
     frontline: { ...(defaults.frontline || { stage: 0, progress: 0, established: false }), ...(loaded.frontline || {}) },
     gatherers: Array.isArray(loaded.gatherers) ? loaded.gatherers : defaults.gatherers,
     frontliners: Array.isArray(loaded.frontliners) ? loaded.frontliners : defaults.frontliners
@@ -98,6 +99,28 @@ function migrateSave(save) {
       save.state.prosperityProductionTimer = 0;
     }
     save.version = 5;
+  }
+
+  // v5 -> v6: add persistent Prosperity upgrades.
+  if (save.version < 6) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    save.state.prosperityUpgrades = {
+      production: 0,
+      gathererInflation: 0,
+      frontlinerInflation: 0,
+      ...(save.state.prosperityUpgrades || {})
+    };
+    save.version = 6;
+  }
+
+  // v6 -> v7: automation unlocks are now purchased separately on each planet.
+  if (save.version < 7) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    save.state.autoGathererOwned = false;
+    save.state.autoGatherer = false;
+    save.state.autoFrontlinerOwned = false;
+    save.state.autoFrontliner = false;
+    save.version = 7;
   }
 
   return save;

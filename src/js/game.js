@@ -23,6 +23,11 @@ const state = {
   tribute: 0,
   establishedPlanets: 0,
   prosperityProductionTimer: 0, // seconds toward the next empire-wide colony payout
+  prosperityUpgrades: {
+    production: 0,
+    gathererInflation: 0,
+    frontlinerInflation: 0
+  },
   bases: 1,
   baseCost: 300,
   gathererCost: 30,
@@ -147,7 +152,44 @@ function getFighterAtk() {
 }
 
 function getFighterCost() {
-  return Math.floor(25 * Math.pow(1.15, state.fighters));
+  const level = Math.max(0, Math.floor(Number(state.prosperityUpgrades?.frontlinerInflation) || 0));
+  const costGrowth = Math.max(1.02, 1.15 - level * 0.01);
+  return Math.floor(25 * Math.pow(costGrowth, state.fighters));
+}
+
+const PROSPERITY_UPGRADE_DEFS = {
+  production: { name: 'Prosperity Production', biomass: 100, minerals: 40 },
+  gathererInflation: { name: 'Gatherer Supply Contracts', biomass: 80, minerals: 30 },
+  frontlinerInflation: { name: 'Front Line Supply Contracts', biomass: 100, minerals: 50 }
+};
+
+function getProsperityUpgradeLevel(key) {
+  return Math.max(0, Math.floor(Number(state.prosperityUpgrades?.[key]) || 0));
+}
+
+function getProsperityUpgradeCost(key) {
+  const def = PROSPERITY_UPGRADE_DEFS[key];
+  const level = getProsperityUpgradeLevel(key);
+  const scale = Math.pow(1.65, level);
+  return { biomass: Math.ceil(def.biomass * scale), minerals: Math.ceil(def.minerals * scale), frontliners: 5 + level * 5 };
+}
+
+function getDeployedFrontlinerCount() {
+  return Array.isArray(state.frontliners)
+    ? state.frontliners.filter(frontliner => frontliner.phase === 'frontline').length
+    : 0;
+}
+
+function buyProsperityUpgrade(key) {
+  const def = PROSPERITY_UPGRADE_DEFS[key];
+  if (!def || state.establishedPlanets <= 0) return;
+  const cost = getProsperityUpgradeCost(key);
+  if (getDeployedFrontlinerCount() < cost.frontliners || state.wood < cost.biomass || state.stone < cost.minerals) return;
+  state.wood -= cost.biomass;
+  state.stone -= cost.minerals;
+  state.prosperityUpgrades[key] = getProsperityUpgradeLevel(key) + 1;
+  log(`${def.name} upgraded to Lv ${state.prosperityUpgrades[key]}.`);
+  render();
 }
 
 const FRONTLINE_STAGES = [
@@ -444,7 +486,8 @@ function startWorkerBuild(auto = false, offline = false) {
   state.workerBuild.elapsed = 0;
   state.workerBuild.type = type;
   state.workerBuild.duration = getWorkerBuildDuration();
-  state.gathererCost = Math.floor(state.gathererCost * 1.12);
+  const gathererGrowth = Math.max(1.02, 1.12 - getProsperityUpgradeLevel('gathererInflation') * 0.01);
+  state.gathererCost = Math.floor(state.gathererCost * gathererGrowth);
   if (!offline) {
     const label = type === "stone" ? "minerals" : "biomass";
     log(auto ? `Auto-build started: gatherer (${label}).` : `Building a gatherer (${label})...`);
@@ -566,11 +609,12 @@ function buySkill(branch) {
 }
 
 function buyAutoGatherer() {
-  if (state.autoGathererOwned || state.tribute < 1) return;
-  state.tribute -= 1;
+  if (state.autoGathererOwned || state.frontline.stage < 1 || state.wood < 50000 || state.stone < 50000) return;
+  state.wood -= 50000;
+  state.stone -= 50000;
   state.autoGathererOwned = true;
   state.autoGatherer = true;
-  log("Unlocked Auto-Gatherer using Prosperity! Toggle it from the Planet tab.");
+  log("Unlocked this planet's Auto-Gatherer with 50,000 Biomass and 50,000 Minerals.");
   render();
 }
 
@@ -582,11 +626,12 @@ function toggleAutoGatherer() {
 }
 
 function buyAutoFrontliner() {
-  if (state.autoFrontlinerOwned || state.tribute < 2) return;
-  state.tribute -= 2;
+  if (state.autoFrontlinerOwned || state.frontline.stage < 2 || state.wood < 100000 || state.stone < 100000) return;
+  state.wood -= 100000;
+  state.stone -= 100000;
   state.autoFrontlinerOwned = true;
   state.autoFrontliner = true;
-  log("Unlocked Auto-Frontliner using Prosperity! Toggle it from the Front Line tab.");
+  log("Unlocked this planet's Auto-Frontliner with 100,000 Biomass and 100,000 Minerals.");
   render();
 }
 
@@ -614,6 +659,10 @@ function launchNewPlanet() {
   state.wood = 99;
   state.stone = 0;
   state.tribute = 0;
+  state.autoGathererOwned = false;
+  state.autoGatherer = false;
+  state.autoFrontlinerOwned = false;
+  state.autoFrontliner = false;
   state.bases = 1;
   state.baseCost = 300;
   state.gathererCost = 30;
@@ -761,7 +810,8 @@ function tick(dt, options = {}) {
   // Each established planet produces 1 Prosperity every 10 minutes.
   const colonies = Math.max(0, Math.floor(Number(state.establishedPlanets) || 0));
   if (colonies > 0) {
-    state.prosperityProductionTimer = (Number(state.prosperityProductionTimer) || 0) + dt;
+    const productionRate = 1 + getProsperityUpgradeLevel('production') * 0.1;
+    state.prosperityProductionTimer = (Number(state.prosperityProductionTimer) || 0) + dt * productionRate;
     const payoutIntervals = Math.floor(state.prosperityProductionTimer / 600);
     if (payoutIntervals > 0) {
       state.tribute += payoutIntervals * colonies;
@@ -1014,7 +1064,7 @@ function render() {
   autoToggleBtn.firstChild.textContent = state.autoGatherer ? "Auto: ON" : "Auto: OFF";
   document.getElementById("autoGathererToggleText").textContent = state.autoGathererOwned
     ? "Auto-builds gatherers when affordable"
-    : "Buy Auto-Gatherer to unlock";
+    : "Unlock after Create Atmosphere on this planet";
 
   document.getElementById("buyBaseBtn").disabled = state.wood < state.baseCost;
   document.getElementById("baseCostText").textContent = `${state.baseCost} Biomass (+10 cap)`;
@@ -1094,7 +1144,7 @@ function render() {
     autoFrontlinerToggleBtn.firstChild.textContent = state.autoFrontliner ? "Auto: ON" : "Auto: OFF";
     document.getElementById("autoFrontlinerToggleText").textContent = state.autoFrontlinerOwned
       ? "Auto-builds front line units when affordable"
-      : "Buy Auto-Frontliner to unlock";
+      : "Unlock after Create Water on this planet";
   }
 
   const combatBtn = document.getElementById("toggleCombatBtn");
@@ -1121,6 +1171,30 @@ function render() {
       : "Establish a planet to begin earning Prosperity every 10 minutes.";
   }
 
+  const upgradeAvailability = document.getElementById('prosperityUpgradeAvailability');
+  if (upgradeAvailability) {
+    upgradeAvailability.textContent = state.establishedPlanets > 0
+      ? `Deployed Front Liners: ${getDeployedFrontlinerCount()}`
+      : 'Establish a planet to unlock';
+  }
+  [
+    ['production', 'productionUpgradeLevel', 'productionUpgradeBtn'],
+    ['gathererInflation', 'gathererInflationUpgradeLevel', 'gathererInflationUpgradeBtn'],
+    ['frontlinerInflation', 'frontlinerInflationUpgradeLevel', 'frontlinerInflationUpgradeBtn']
+  ].forEach(([key, levelId, buttonId]) => {
+    const level = getProsperityUpgradeLevel(key);
+    const cost = getProsperityUpgradeCost(key);
+    const levelEl = document.getElementById(levelId);
+    const button = document.getElementById(buttonId);
+    if (!levelEl || !button) return;
+    levelEl.textContent = level;
+    button.disabled = state.establishedPlanets <= 0
+      || getDeployedFrontlinerCount() < cost.frontliners
+      || state.wood < cost.biomass
+      || state.stone < cost.minerals;
+    button.innerHTML = `Upgrade<span class="btn-cost">${cost.biomass} Biomass + ${cost.minerals} Minerals • ${cost.frontliners} deployed Front Liners</span>`;
+  });
+
   // Skills
   const logCost = 20 + state.skills.logistics * 15;
   const indCost = 25 + state.skills.industry * 15;
@@ -1141,17 +1215,21 @@ function render() {
 
   // Prosperity & Prestige
   const autoBtn = document.getElementById("autoGathererBtn");
-  autoBtn.disabled = state.autoGathererOwned || state.tribute < 1;
+  autoBtn.disabled = state.autoGathererOwned || state.frontline.stage < 1 || state.wood < 50000 || state.stone < 50000;
   document.getElementById("autoGathererCost").textContent = state.autoGathererOwned
-    ? "Owned — toggle on Planet tab"
-    : "1 Prosperity (Auto-buys gatherers)";
+    ? "Unlocked on this planet — toggle on Planet tab"
+    : state.frontline.stage < 1
+      ? "Unlocks after Create Atmosphere • 50,000 Biomass + 50,000 Minerals"
+      : "50,000 Biomass + 50,000 Minerals (Auto-builds gatherers on this planet)";
 
   const autoFrontlinerBtn = document.getElementById("autoFrontlinerBtn");
   if (autoFrontlinerBtn) {
-    autoFrontlinerBtn.disabled = state.autoFrontlinerOwned || state.tribute < 2;
+    autoFrontlinerBtn.disabled = state.autoFrontlinerOwned || state.frontline.stage < 2 || state.wood < 100000 || state.stone < 100000;
     document.getElementById("autoFrontlinerCost").textContent = state.autoFrontlinerOwned
-      ? "Owned — toggle on Planet tab"
-      : "2 Prosperity (Auto-builds front line)";
+      ? "Unlocked on this planet — toggle on Front Line tab"
+      : state.frontline.stage < 2
+        ? "Unlocks after Create Water • 100,000 Biomass + 100,000 Minerals"
+        : "100,000 Biomass + 100,000 Minerals (Auto-builds Front Liners on this planet)";
   }
 
   const resCost = 2 + state.research;
