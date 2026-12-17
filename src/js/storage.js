@@ -1,7 +1,7 @@
-const SAVE_VERSION = 7;
+const SAVE_VERSION = 8;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v7" : "symbiark.save.v7";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v8" : "symbiark.save.v8";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7"];
 
 let lastSavedAt = 0;
 
@@ -15,6 +15,7 @@ function applyLoadedState(target, loaded) {
   const merged = {
     ...defaults,
     ...loaded,
+    planetStates: { ...(loaded.planetStates || {}) },
     workerBuild: { ...defaults.workerBuild, ...(loaded.workerBuild || {}) },
     frontlinerBuild: { ...defaults.frontlinerBuild, ...(loaded.frontlinerBuild || {}) },
     skills: { ...defaults.skills, ...(loaded.skills || {}) },
@@ -123,6 +124,17 @@ function migrateSave(save) {
     save.version = 7;
   }
 
+  // v7 -> v8: store individual planet progress and track unlocked destinations.
+  if (save.version < 8) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    if (!save.state.planetStates || typeof save.state.planetStates !== "object") save.state.planetStates = {};
+    save.state.highestUnlockedPlanet = Math.max(
+      Math.floor(Number(save.state.highestUnlockedPlanet) || 0),
+      Math.floor(Number(save.state.planetIndex) || 0)
+    );
+    save.version = 8;
+  }
+
   return save;
 }
 
@@ -132,6 +144,7 @@ function getLastSavedAt() {
 
 function saveGame() {
   try {
+    if (typeof captureCurrentPlanetState === "function") captureCurrentPlanetState();
     const savedAt = Date.now();
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       version: SAVE_VERSION,

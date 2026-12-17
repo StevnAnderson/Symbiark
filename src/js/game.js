@@ -3,7 +3,11 @@ const PLANETS = [
   "Planet II: Basalt Crown",
   "Planet III: Cinder Reach",
   "Planet IV: Aether Spire",
-  "Planet V: Obsidian Halo"
+  "Planet V: Obsidian Halo",
+  "Planet VI: Luminous Expanse",
+  "Planet VII: Shattered Meridian",
+  "Planet VIII: Umbral Garden",
+  "Planet IX: Celestial Forge"
 ];
 
 // 4-step base durations in seconds: Walk (3s), Gather (4s), Return (3s), Turn-in (0s)
@@ -17,6 +21,8 @@ const OFFLINE_STEP_SECONDS = 1;
 
 const state = {
   planetIndex: 0,
+  highestUnlockedPlanet: 0,
+  planetStates: {},
   wood: 99,
   stone: 0,
   xp: 0,
@@ -91,6 +97,8 @@ function log(msg) {
 }
 
 function switchTab(tabName) {
+  if (tabName === "planet") activateArkSelectedPlanet();
+  else captureCurrentPlanetState();
   document.querySelectorAll(".tab-screen").forEach(el => {
     el.classList.toggle("active", el.id === `tab-${tabName}`);
   });
@@ -100,28 +108,92 @@ function switchTab(tabName) {
 }
 
 const ARK_PLANETS = [
-  'assets/library/planet-library-20261216-231956.png',
-  'assets/library/planet-library-02.png',
-  'assets/library/planet-library-03.png',
-  'assets/library/planet-library-04.png',
-  'assets/library/planet-library-05.png',
-  'assets/library/planet-library-06.png',
-  'assets/library/planet-library-07.png',
-  'assets/library/planet-library-08.png',
-  'assets/library/planet-established.png'
+  'assets/library/1_Verdant_Drift.png',
+  'assets/library/2_Basalt_Crown.png',
+  'assets/library/3_Cinder_Reach.png',
+  'assets/library/4_Aether_Spire.png',
+  'assets/library/5_Obsidian_Halo.png',
+  'assets/library/6_Luminous_Expanse.png',
+  'assets/library/7_Shattered_Meridian.png',
+  'assets/library/8_Umbral_Garden.png',
+  'assets/library/9_Celestial_Forge.png'
 ];
 let arkPlanetIndex = 0;
 
 function renderArkPlanet() {
   const img = document.getElementById('arkPlanetImage');
-  if (!img || !ARK_PLANETS.length) return;
-  img.src = ARK_PLANETS[(arkPlanetIndex + ARK_PLANETS.length) % ARK_PLANETS.length];
+  const maxIndex = Math.max(0, Math.min(ARK_PLANETS.length - 1, Number(state.highestUnlockedPlanet) || 0));
+  arkPlanetIndex = Math.max(0, Math.min(maxIndex, arkPlanetIndex));
+  if (img && ARK_PLANETS.length) {
+    img.src = ARK_PLANETS[arkPlanetIndex];
+    img.alt = PLANETS[arkPlanetIndex] || `Planet ${arkPlanetIndex + 1}`;
+  }
+  const name = document.getElementById('arkSelectedPlanetName');
+  if (name) name.textContent = PLANETS[arkPlanetIndex] || `Planet ${arkPlanetIndex + 1}`;
+  const left = document.querySelector('.ark-nav-left');
+  const right = document.querySelector('.ark-nav-right');
+  if (left) left.disabled = arkPlanetIndex <= 0;
+  if (right) right.disabled = arkPlanetIndex >= maxIndex;
 }
 
 function cycleArkPlanet(dir) {
-  if (!ARK_PLANETS.length) return;
-  arkPlanetIndex = (arkPlanetIndex + (dir > 0 ? 1 : -1) + ARK_PLANETS.length) % ARK_PLANETS.length;
+  const maxIndex = Math.max(0, Math.min(ARK_PLANETS.length - 1, Number(state.highestUnlockedPlanet) || 0));
+  arkPlanetIndex = Math.max(0, Math.min(maxIndex, arkPlanetIndex + (dir > 0 ? 1 : -1)));
   renderArkPlanet();
+}
+
+const PLANET_STATE_KEYS = [
+  'wood', 'stone', 'bases', 'baseCost', 'gathererCost', 'workerBuild', 'workerBuildSpeedLevel',
+  'quarryBuilt', 'quarryCost', 'splitStone', 'fighters', 'frontliners', 'frontlinerBuild',
+  'frontlinerBuildSpeedLevel', 'fighting', 'conquered', 'enemyMaxHp', 'enemyHp', 'enemyDps',
+  'autoGathererOwned', 'autoGatherer', 'autoFrontlinerOwned', 'autoFrontliner', 'research',
+  'researchTarget', 'frontline', 'gatherers'
+];
+
+function captureCurrentPlanetState() {
+  if (!state || !Number.isInteger(state.planetIndex)) return;
+  if (!state.planetStates || typeof state.planetStates !== 'object') state.planetStates = {};
+  const snapshot = {};
+  PLANET_STATE_KEYS.forEach(key => { snapshot[key] = JSON.parse(JSON.stringify(state[key])); });
+  state.planetStates[state.planetIndex] = snapshot;
+}
+
+function createPlanetState(index) {
+  const scale = Math.pow(1.8, index);
+  const startingWorkers = getArkStartingWorkers();
+  return {
+    wood: 99, stone: 0, bases: 1, baseCost: 300, gathererCost: 30,
+    workerBuild: { active: false, elapsed: 0, duration: 20, type: 'wood' },
+    workerBuildSpeedLevel: 0, quarryBuilt: false, quarryCost: 80, splitStone: false,
+    fighters: 0, frontliners: [], frontlinerBuild: { active: false, elapsed: 0, duration: 20 },
+    frontlinerBuildSpeedLevel: 0, fighting: false, conquered: false,
+    enemyMaxHp: Math.round(120 * scale), enemyHp: Math.round(120 * scale),
+    enemyDps: Math.round(3 * Math.pow(1.4, index)),
+    autoGathererOwned: false, autoGatherer: false, autoFrontlinerOwned: false, autoFrontliner: false,
+    research: 0, researchTarget: 3 + index,
+    frontline: { stage: 0, progress: 0, established: false, deployed: false },
+    gatherers: Array.from({ length: startingWorkers }, () => createGatherer('wood'))
+  };
+}
+
+function activatePlanet(index) {
+  const target = Math.max(0, Math.min(Number(state.highestUnlockedPlanet) || 0, Math.floor(index)));
+  if (target === state.planetIndex) return;
+  captureCurrentPlanetState();
+  const saved = state.planetStates?.[target];
+  const progress = saved ? JSON.parse(JSON.stringify(saved)) : createPlanetState(target);
+  Object.assign(state, progress, { planetIndex: target });
+  state.planetStates[target] = JSON.parse(JSON.stringify(progress));
+  combatAccum = 0;
+  arkPlanetIndex = target;
+  renderArkPlanet();
+  render();
+  log(`Entered ${PLANETS[target] || `Deep Sector ${target + 1}`}.`);
+  saveGame();
+}
+
+function activateArkSelectedPlanet() {
+  activatePlanet(arkPlanetIndex);
 }
 
 function createGatherer(resourceType = "wood") {
@@ -676,45 +748,17 @@ function buyResearch() {
 }
 
 function launchNewPlanet() {
-  if (state.research < state.researchTarget) return;
-  state.planetIndex += 1;
-  const scale = Math.pow(1.8, state.planetIndex);
-
-  state.wood = 99;
-  state.stone = 0;
-  state.tribute = 0;
-  state.autoGathererOwned = false;
-  state.autoGatherer = false;
-  state.autoFrontlinerOwned = false;
-  state.autoFrontliner = false;
-  state.bases = 1;
-  state.baseCost = 300;
-  state.gathererCost = 30;
-  state.workerBuild.active = false;
-  state.workerBuild.elapsed = 0;
-  state.workerBuild.duration = getWorkerBuildDuration();
-  state.workerBuildSpeedLevel = 0;
-  state.quarryBuilt = false;
-  state.quarryCost = 80;
-  state.splitStone = false;
-  state.fighters = 0;
-  state.frontliners = [];
-  state.frontlinerBuild = { active: false, elapsed: 0, duration: getFrontlinerBuildDuration() };
-  state.frontlinerBuildSpeedLevel = 0;
-  state.fighting = false;
-  state.conquered = false;
-  state.enemyMaxHp = Math.round(120 * scale);
-  state.enemyHp = state.enemyMaxHp;
-  state.enemyDps = Math.round(3 * Math.pow(1.4, state.planetIndex));
-  state.tributeTimer = 0;
-  state.research = 0;
-  state.researchTarget = 3 + state.planetIndex;
-  state.frontline = { stage: 0, progress: 0, established: false, deployed: false };
-  const startingWorkers = getArkStartingWorkers();
-  state.gatherers = Array.from({ length: startingWorkers }, () => createGatherer("wood"));
-
-  log(`Warped to ${PLANETS[state.planetIndex] || "Deep Sector " + (state.planetIndex + 1)}!`);
-  render();
+  if (state.research < state.researchTarget || state.planetIndex >= PLANETS.length - 1) return;
+  const nextIndex = state.planetIndex + 1;
+  const isNewPlanet = !state.planetStates?.[nextIndex];
+  captureCurrentPlanetState();
+  if (isNewPlanet) state.planetStates[nextIndex] = createPlanetState(nextIndex);
+  state.highestUnlockedPlanet = Math.max(Number(state.highestUnlockedPlanet) || 0, nextIndex);
+  arkPlanetIndex = nextIndex;
+  renderArkPlanet();
+  activatePlanet(nextIndex);
+  if (isNewPlanet) log(`${PLANETS[nextIndex]} unlocked.`);
+  saveGame();
 }
 
 let combatAccum = 0;
@@ -1265,9 +1309,11 @@ function render() {
     `${resCost} Prosperity • Progress: ${state.research} / ${state.researchTarget}`;
 
   const pBtn = document.getElementById("prestigeBtn");
-  pBtn.disabled = state.research < state.researchTarget;
-  document.getElementById("prestigeHint").textContent =
-    `Requires ${state.researchTarget} Star Chart Research (Keeps XP & Skills)`;
+  const hasNextPlanet = state.planetIndex < PLANETS.length - 1;
+  pBtn.disabled = !hasNextPlanet || state.research < state.researchTarget;
+  document.getElementById("prestigeHint").textContent = hasNextPlanet
+    ? `Requires ${state.researchTarget} Star Chart Research (Keeps XP & Skills)`
+    : "All nine planets are unlocked";
 
   // Front Line terraforming tab
   const fl = state.frontline || { stage: 0, progress: 0, established: false, deployed: false };
@@ -1337,6 +1383,18 @@ function render() {
 }
 
 const loadedExistingSave = loadGame();
+state.planetIndex = Math.max(0, Math.min(PLANETS.length - 1, Math.floor(Number(state.planetIndex) || 0)));
+state.highestUnlockedPlanet = Math.max(
+  0,
+  Math.min(PLANETS.length - 1, Math.max(Number(state.highestUnlockedPlanet) || 0, Number(state.planetIndex) || 0))
+);
+state.planetStates = state.planetStates && typeof state.planetStates === 'object' ? state.planetStates : {};
+if (state.planetStates[state.planetIndex]) {
+  Object.assign(state, JSON.parse(JSON.stringify(state.planetStates[state.planetIndex])));
+} else {
+  captureCurrentPlanetState();
+}
+arkPlanetIndex = state.planetIndex;
 if (!loadedExistingSave) {
   // Start with Ark landing crew (if upgraded) and enough biomass to build workers.
   const startingWorkers = getArkStartingWorkers();
@@ -1349,6 +1407,7 @@ if (!loadedExistingSave) {
   log("Progress restored from local save.");
   applyOfflineProgressSeconds((Date.now() - getLastSavedAt()) / 1000, "away");
 }
+captureCurrentPlanetState();
 render();
 renderArkPlanet();
 
