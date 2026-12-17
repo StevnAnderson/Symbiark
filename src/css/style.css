@@ -679,6 +679,9 @@ button:disabled {
   z-index: 6;
   text-shadow: 0 2px 8px rgba(0,0,0,0.9);
 }
+.ark-nav-arrow:active:not(:disabled) {
+  transform: translateY(-50%);
+}
 .ark-nav-arrow:hover,
 .ark-nav-arrow:focus-visible {
   color: rgba(255,255,255,0.9);
