@@ -542,6 +542,7 @@ function launchNewPlanet() {
   state.tributeTimer = 0;
   state.research = 0;
   state.researchTarget = 3 + state.planetIndex;
+  state.frontline = { stage: 0, progress: 0, established: false, deployed: false };
   const startingWorkers = getArkStartingWorkers();
   state.gatherers = Array.from({ length: startingWorkers }, () => createGatherer("wood"));
 
@@ -1024,7 +1025,7 @@ function render() {
   if (autoFrontlinerBtn) {
     autoFrontlinerBtn.disabled = state.autoFrontlinerOwned || state.tribute < 2;
     document.getElementById("autoFrontlinerCost").textContent = state.autoFrontlinerOwned
-      ? "Owned — toggle on Front Line tab"
+      ? "Owned — toggle on Planet tab"
       : "2 Prosperity (Auto-builds front line)";
   }
 

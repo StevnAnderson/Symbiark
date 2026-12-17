@@ -185,6 +185,14 @@
             Build Quarry
             <span class="btn-cost" id="quarryCostText">80 Biomass (Unlocks Minerals &amp; Front Line)</span>
           </button>
+          <button id="buildFighterBtn" onclick="buildFighter()" disabled>
+            + Front Line
+            <span class="btn-cost" id="fighterCostText">25 Minerals • +5 XP on build</span>
+          </button>
+          <button id="toggleAutoFrontlinerBtn" onclick="toggleAutoFrontliner()" disabled>
+            Auto: OFF
+            <span class="btn-cost" id="autoFrontlinerToggleText">Buy Auto-Frontliner to unlock</span>
+          </button>
         </div>
       </div>
 
@@ -258,14 +266,6 @@
           </div>
         </div>
         <div class="btn-grid">
-          <button id="buildFighterBtn" onclick="buildFighter()" disabled>
-            + Front Line
-            <span class="btn-cost" id="fighterCostText">25 Minerals • +5 XP on build</span>
-          </button>
-          <button id="toggleAutoFrontlinerBtn" onclick="toggleAutoFrontliner()" disabled>
-            Auto: OFF
-            <span class="btn-cost" id="autoFrontlinerToggleText">Buy Auto-Frontliner to unlock</span>
-          </button>
           <button id="toggleCombatBtn" onclick="toggleCombat()" disabled>
             Engage Resistance: OFF
             <span class="btn-cost">Skirmishes tick every 1s</span>
