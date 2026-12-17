@@ -645,6 +645,33 @@ button:disabled {
 }
 .ark-planet-layer { z-index: 1; }
 .ark-ship-layer { z-index: 2; }
+.ark-nav-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 72px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: rgba(255,255,255,0.45);
+  font-size: 56px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 6;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+}
+.ark-nav-arrow:hover,
+.ark-nav-arrow:focus-visible {
+  color: rgba(255,255,255,0.9);
+  background: rgba(0,0,0,0.12);
+  outline: none;
+}
+.ark-nav-left { left: 8px; }
+.ark-nav-right { right: 8px; }
 .ark-hotspot {
   position: absolute;
   width: 10%;

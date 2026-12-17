@@ -92,6 +92,31 @@ function switchTab(tabName) {
   });
 }
 
+const ARK_PLANETS = [
+  'assets/library/planet-library-20261216-231956.png',
+  'assets/library/planet-library-02.png',
+  'assets/library/planet-library-03.png',
+  'assets/library/planet-library-04.png',
+  'assets/library/planet-library-05.png',
+  'assets/library/planet-library-06.png',
+  'assets/library/planet-library-07.png',
+  'assets/library/planet-library-08.png',
+  'assets/library/planet-established.png'
+];
+let arkPlanetIndex = 0;
+
+function renderArkPlanet() {
+  const img = document.getElementById('arkPlanetImage');
+  if (!img || !ARK_PLANETS.length) return;
+  img.src = ARK_PLANETS[(arkPlanetIndex + ARK_PLANETS.length) % ARK_PLANETS.length];
+}
+
+function cycleArkPlanet(dir) {
+  if (!ARK_PLANETS.length) return;
+  arkPlanetIndex = (arkPlanetIndex + (dir > 0 ? 1 : -1) + ARK_PLANETS.length) % ARK_PLANETS.length;
+  renderArkPlanet();
+}
+
 function createGatherer(resourceType = "wood") {
   return {
     resource: resourceType,
@@ -1206,6 +1231,7 @@ if (!loadedExistingSave) {
   applyOfflineProgressSeconds((Date.now() - getLastSavedAt()) / 1000, "away");
 }
 render();
+renderArkPlanet();
 
 let lastTime = Date.now();
 setInterval(() => {
