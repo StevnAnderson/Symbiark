@@ -1410,6 +1410,7 @@ if (!loadedExistingSave) {
 captureCurrentPlanetState();
 render();
 renderArkPlanet();
+saveGame();
 
 let lastTime = Date.now();
 setInterval(() => {

@@ -142,6 +142,39 @@ function getLastSavedAt() {
   return lastSavedAt;
 }
 
+function getSaveProgressRank(save) {
+  const saved = save.state || {};
+  const planetIndex = Math.max(0, Math.floor(Number(saved.planetIndex) || 0));
+  const planets = { ...(saved.planetStates || {}) };
+  planets[planetIndex] = saved;
+  const localStates = Object.values(planets);
+  const establishedInStates = localStates.filter(planet => planet.frontline?.established).length;
+  const stageProgress = localStates.reduce((sum, planet) => sum + Math.max(0, Number(planet.frontline?.stage) || 0), 0);
+  const researchProgress = localStates.reduce((sum, planet) => sum + Math.max(0, Number(planet.research) || 0), 0);
+  const upgrades = Object.values(saved.prosperityUpgrades || {}).reduce((sum, level) => sum + (Number(level) || 0), 0)
+    + Object.values(saved.skills || {}).reduce((sum, level) => sum + (Number(level) || 0), 0)
+    + (Number(saved.arkUpgrades?.startingWorkers) || 0);
+  return [
+    Math.max(planetIndex, Math.floor(Number(saved.highestUnlockedPlanet) || 0)),
+    Math.max(Math.floor(Number(saved.establishedPlanets) || 0), establishedInStates),
+    establishedInStates,
+    stageProgress,
+    researchProgress,
+    upgrades,
+    Number(saved.xp) || 0,
+    Number(save.savedAt) || 0
+  ];
+}
+
+function compareSaveProgress(left, right) {
+  const a = getSaveProgressRank(left);
+  const b = getSaveProgressRank(right);
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
 function saveGame() {
   try {
     if (typeof captureCurrentPlanetState === "function") captureCurrentPlanetState();
@@ -159,21 +192,19 @@ function saveGame() {
 
 function loadGame() {
   try {
-    let raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) {
-      for (const key of LEGACY_SAVE_KEYS) {
-        raw = localStorage.getItem(key);
-        if (raw) break;
+    const candidates = [];
+    for (const key of [SAVE_KEY, ...LEGACY_SAVE_KEYS]) {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      try {
+        const save = migrateSave(JSON.parse(raw));
+        if (save) candidates.push(save);
+      } catch (err) {
+        console.warn(`[Symbiark] Could not read save at ${key}:`, err);
       }
     }
-    if (!raw) return false;
-
-    const save = migrateSave(JSON.parse(raw));
-    if (!save) {
-      console.warn("[Symbiark] Save version is newer than this build; ignoring save.");
-      return false;
-    }
-
+    if (!candidates.length) return false;
+    const save = candidates.reduce((best, candidate) => compareSaveProgress(candidate, best) > 0 ? candidate : best);
     lastSavedAt = typeof save.savedAt === "number" ? save.savedAt : 0;
     applyLoadedState(state, save.state || {});
     return true;
@@ -181,6 +212,52 @@ function loadGame() {
     console.warn("[Symbiark] Load failed:", err);
     return false;
   }
+}
+
+function exportSaveFile() {
+  saveGame();
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (!raw) {
+    alert("No save is available to export yet.");
+    return;
+  }
+  const blob = new Blob([raw], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `symbiark-save-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function importSaveFile(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const save = migrateSave(JSON.parse(String(reader.result || "")));
+      if (!save || !save.state || typeof save.state !== "object") {
+        throw new Error("This file is not a supported Symbiark save.");
+      }
+      const current = localStorage.getItem(SAVE_KEY);
+      if (current) localStorage.setItem(`${SAVE_KEY}.backup.${Date.now()}`, current);
+      save.version = SAVE_VERSION;
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+      window.location.reload();
+    } catch (err) {
+      console.warn("[Symbiark] Save import failed:", err);
+      alert("Could not import that save. Choose a valid Symbiark save JSON file.");
+      input.value = "";
+    }
+  };
+  reader.onerror = () => {
+    alert("Could not read that save file.");
+    input.value = "";
+  };
+  reader.readAsText(file);
 }
 
 function resetSave() {

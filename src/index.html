@@ -78,6 +78,24 @@
           </button>
         </div>
       </div>
+
+      <div class="card" id="saveTransfer">
+        <div class="card-title">
+          <span>Save Transfer</span>
+          <span class="sub">Move progress between game addresses</span>
+        </div>
+        <div class="btn-grid">
+          <button type="button" onclick="exportSaveFile()">
+            Export Save
+            <span class="btn-cost">Download a backup of your progress</span>
+          </button>
+          <button type="button" onclick="document.getElementById('saveImportFile').click()">
+            Import Save
+            <span class="btn-cost">Load a previously exported save</span>
+          </button>
+          <input id="saveImportFile" type="file" accept="application/json,.json" hidden onchange="importSaveFile(this)" />
+        </div>
+      </div>
     </section>
 
     <!-- PLANET TAB (animated gather loop) -->
