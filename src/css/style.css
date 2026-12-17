@@ -525,6 +525,9 @@ button:disabled {
 .frontliner.variant-peace {
   background-image: url("../assets/frontliner-peace.png");
 }
+.frontliner:not(.variant-peace) {
+  background-size: auto 150%;
+}
 .frontliner.fl-unit.walking-left {
   transform: translate(-50%, -100%) scaleX(-1);
 }
