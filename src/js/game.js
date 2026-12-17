@@ -305,7 +305,10 @@ function createFrontliner() {
     fly: 88 + Math.random() * 10,
     fldir: Math.random() < 0.5 ? -1 : 1,
     flspeed: 7 + Math.random() * 7,
-    flturn: Math.random() * 6
+    flturn: Math.random() * 6,
+    flPause: 0,
+    flPauseTimer: 3 + Math.random() * 8,
+    spriteVariant: Math.random() < 0.5 ? 'peace' : 'original'
   };
 }
 
@@ -327,6 +330,11 @@ function updateFrontliners(dt) {
     f.fldir = typeof f.fldir === 'number' ? f.fldir : 1;
     f.flspeed = typeof f.flspeed === 'number' ? f.flspeed : 7 + Math.random() * 7;
     f.flturn = typeof f.flturn === 'number' ? f.flturn : Math.random() * 6;
+    f.flPause = typeof f.flPause === 'number' ? f.flPause : 0;
+    f.flPauseTimer = typeof f.flPauseTimer === 'number' ? f.flPauseTimer : 3 + Math.random() * 8;
+    if (f.spriteVariant !== 'peace' && f.spriteVariant !== 'original') {
+      f.spriteVariant = Math.random() < 0.5 ? 'peace' : 'original';
+    }
 
     // Deployed/established units live on the Front Line tab and no longer appear on Planet.
     if (frontlineMode && (f.phase === 'ready' || f.phase === 'march_in' || f.phase === 'offscreen')) {
@@ -334,6 +342,20 @@ function updateFrontliners(dt) {
     }
 
     if (f.phase === 'frontline') {
+      if (f.flPause > 0) {
+        f.flPause = Math.max(0, f.flPause - dt);
+        f.x = f.flx;
+        f.y = f.fly;
+        return;
+      }
+      f.flPauseTimer -= dt;
+      if (f.flPauseTimer <= 0) {
+        f.flPause = 1.5 + Math.random() * 1.5;
+        f.flPauseTimer = 4 + Math.random() * 8;
+        f.x = f.flx;
+        f.y = f.fly;
+        return;
+      }
       f.flx += f.fldir * f.flspeed * dt;
       f.fly += Math.sin(f.bob * 2 + i) * 0.35 * dt;
       f.fly = Math.max(86, Math.min(97, f.fly));
@@ -996,7 +1018,7 @@ function renderScene(stepDurs) {
       const el = document.getElementById(`frontliner-${i}`);
       if (!el) return;
       const marchingOut = f.phase === 'march_out' || f.phase === 'offscreen';
-      el.className = `frontliner${marchingOut ? ' marching-out' : ''}`;
+      el.className = `frontliner${f.spriteVariant === 'peace' ? ' variant-peace' : ''}${marchingOut ? ' marching-out' : ''}`;
       el.style.left = `${f.x}%`;
       el.style.top = `${f.y}%`;
       el.style.opacity = (f.phase === 'offscreen' || f.phase === 'frontline') ? '0' : '1';
@@ -1013,6 +1035,8 @@ function renderScene(stepDurs) {
       const el = document.getElementById(`fl-unit-${i}`);
       if (!el) return;
       const onFrontLine = f.phase === 'frontline';
+      const facingLeft = onFrontLine && f.fldir < 0;
+      el.className = `frontliner fl-unit${f.spriteVariant === 'peace' ? ' variant-peace' : ''}${facingLeft ? ' walking-left' : ''}`;
       el.style.left = `${onFrontLine ? f.flx : -20}%`;
       el.style.top = `${onFrontLine ? f.fly : 92}%`;
       el.style.opacity = onFrontLine ? '1' : '0';
