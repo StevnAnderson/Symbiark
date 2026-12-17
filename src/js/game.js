@@ -308,7 +308,7 @@ function createFrontliner() {
     flturn: Math.random() * 6,
     flPause: 0,
     flPauseTimer: 3 + Math.random() * 8,
-    spriteVariant: Math.random() < 0.5 ? 'peace' : 'original'
+    spriteVariant: Math.random() < 0.5 ? 'female' : 'male'
   };
 }
 
@@ -332,8 +332,10 @@ function updateFrontliners(dt) {
     f.flturn = typeof f.flturn === 'number' ? f.flturn : Math.random() * 6;
     f.flPause = typeof f.flPause === 'number' ? f.flPause : 0;
     f.flPauseTimer = typeof f.flPauseTimer === 'number' ? f.flPauseTimer : 3 + Math.random() * 8;
-    if (f.spriteVariant !== 'peace' && f.spriteVariant !== 'original') {
-      f.spriteVariant = Math.random() < 0.5 ? 'peace' : 'original';
+    if (f.spriteVariant === 'peace') f.spriteVariant = 'male';
+    else if (f.spriteVariant === 'original') f.spriteVariant = 'female';
+    else if (f.spriteVariant !== 'male' && f.spriteVariant !== 'female') {
+      f.spriteVariant = Math.random() < 0.5 ? 'female' : 'male';
     }
 
     // Deployed/established units live on the Front Line tab and no longer appear on Planet.
@@ -1018,7 +1020,7 @@ function renderScene(stepDurs) {
       const el = document.getElementById(`frontliner-${i}`);
       if (!el) return;
       const marchingOut = f.phase === 'march_out' || f.phase === 'offscreen';
-      el.className = `frontliner${f.spriteVariant === 'peace' ? ' variant-peace' : ''}${marchingOut ? ' marching-out' : ''}`;
+      el.className = `frontliner${f.spriteVariant === 'male' ? ' variant-male' : ' variant-female'}${marchingOut ? ' marching-out' : ''}`;
       el.style.left = `${f.x}%`;
       el.style.top = `${f.y}%`;
       el.style.opacity = (f.phase === 'offscreen' || f.phase === 'frontline') ? '0' : '1';
@@ -1036,7 +1038,7 @@ function renderScene(stepDurs) {
       if (!el) return;
       const onFrontLine = f.phase === 'frontline';
       const facingLeft = onFrontLine && f.fldir < 0;
-      el.className = `frontliner fl-unit${f.spriteVariant === 'peace' ? ' variant-peace' : ''}${facingLeft ? ' walking-left' : ''}`;
+      el.className = `frontliner fl-unit${f.spriteVariant === 'male' ? ' variant-male' : ' variant-female'}${facingLeft ? ' walking-left' : ''}`;
       el.style.left = `${onFrontLine ? f.flx : -20}%`;
       el.style.top = `${onFrontLine ? f.fly : 92}%`;
       el.style.opacity = onFrontLine ? '1' : '0';
