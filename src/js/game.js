@@ -193,9 +193,9 @@ function buyProsperityUpgrade(key) {
 }
 
 const FRONTLINE_STAGES = [
-  { key: 'atmosphere', label: 'Create Atmosphere', target: 120, image: 'assets/frontline-1.png' },
-  { key: 'water', label: 'Create Water', target: 180, image: 'assets/frontline-2.png' },
-  { key: 'life', label: 'Create Life', target: 240, image: 'assets/frontline-3.png' },
+  { key: 'atmosphere', label: 'Create Atmosphere', target: 1200, image: 'assets/frontline-1.png' },
+  { key: 'water', label: 'Create Water', target: 1800, image: 'assets/frontline-2.png' },
+  { key: 'life', label: 'Create Life', target: 2400, image: 'assets/frontline-3.png' },
   { key: 'establish', label: 'Establish Civilization', target: 0, image: 'assets/frontline-4.png' },
   { key: 'done', label: 'Civilization Established', target: 0, image: 'assets/frontline-5.png' }
 ];
