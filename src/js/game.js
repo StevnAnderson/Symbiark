@@ -21,6 +21,8 @@ const state = {
   stone: 0,
   xp: 0,
   tribute: 0,
+  establishedPlanets: 0,
+  prosperityProductionTimer: 0, // seconds toward the next empire-wide colony payout
   bases: 1,
   baseCost: 300,
   gathererCost: 30,
@@ -220,6 +222,7 @@ function establishFrontlineCivilization() {
   const count = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
   if (fl.stage !== 3 || count < 50) return;
   fl.established = true;
+  state.establishedPlanets = Math.max(0, Math.floor(Number(state.establishedPlanets) || 0)) + 1;
   fl.stage = 4;
   fl.progress = 0;
   fl.deployed = false;
@@ -748,14 +751,23 @@ function tick(dt, options = {}) {
         state.fighting = false;
         state.frontliners.forEach(f => { f.phase = 'march_in'; });
         gainXp(40 * (state.planetIndex + 1));
-        emit("Resistance conquered! Planet now pays Prosperity every 60 seconds.");
+        emit("Resistance conquered! Establish civilization to begin producing Prosperity.");
       }
     }
   } else {
     combatAccum = 0;
   }
 
-  // Legacy conquered saves: no periodic payout. Prosperity is awarded on Front Line establishment.
+  // Each established planet produces 1 Prosperity every 10 minutes.
+  const colonies = Math.max(0, Math.floor(Number(state.establishedPlanets) || 0));
+  if (colonies > 0) {
+    state.prosperityProductionTimer = (Number(state.prosperityProductionTimer) || 0) + dt;
+    const payoutIntervals = Math.floor(state.prosperityProductionTimer / 600);
+    if (payoutIntervals > 0) {
+      state.tribute += payoutIntervals * colonies;
+      state.prosperityProductionTimer -= payoutIntervals * 600;
+    }
+  }
 
   if (!offline) {
     saveAccum += dt;
@@ -1096,14 +1108,17 @@ function render() {
   // Prosperity status
   const tributeBar = document.getElementById("tributeBar");
   if (tributeBar) {
-    const tribPct = state.conquered ? Math.min(100, (state.tributeTimer / 60) * 100) : 0;
+    const tribPct = (Number(state.establishedPlanets) || 0) > 0
+      ? Math.min(100, ((Number(state.prosperityProductionTimer) || 0) / 600) * 100)
+      : 0;
     tributeBar.style.width = `${tribPct}%`;
   }
   const tributeTimerText = document.getElementById("tributeTimerText");
   if (tributeTimerText) {
-    tributeTimerText.textContent = state.conquered
-      ? `Prosperity received from established civilization.`
-      : "Establish the Front Line to earn Prosperity.";
+    const colonies = Math.max(0, Math.floor(Number(state.establishedPlanets) || 0));
+    tributeTimerText.textContent = colonies > 0
+      ? `${colonies} established planet(s) producing ${colonies} Prosperity every 10 minutes. Next payout in ${formatDuration(600 - (Number(state.prosperityProductionTimer) || 0))}.`
+      : "Establish a planet to begin earning Prosperity every 10 minutes.";
   }
 
   // Skills

@@ -1,7 +1,7 @@
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v4" : "symbiark.save.v4";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v5" : "symbiark.save.v5";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4"];
 
 let lastSavedAt = 0;
 
@@ -86,6 +86,18 @@ function migrateSave(save) {
     }
     save.state.fighters = Array.isArray(save.state.frontliners) ? save.state.frontliners.length : (Number(save.state.fighters) || 0);
     save.version = 4;
+  }
+
+  // v4 -> v5: track established colonies and their ongoing Prosperity production.
+  if (save.version < 5) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    if (typeof save.state.establishedPlanets !== "number") {
+      save.state.establishedPlanets = save.state.frontline && save.state.frontline.established ? 1 : 0;
+    }
+    if (typeof save.state.prosperityProductionTimer !== "number") {
+      save.state.prosperityProductionTimer = 0;
+    }
+    save.version = 5;
   }
 
   return save;

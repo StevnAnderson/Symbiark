@@ -339,6 +339,9 @@ button:disabled {
   z-index: 8;
   text-shadow: 0 1px 6px rgba(0,0,0,0.8);
 }
+.scene-nav-arrow:active:not(:disabled) {
+  transform: translateY(-50%);
+}
 .scene-nav-arrow:hover,
 .scene-nav-arrow:focus-visible {
   color: rgba(255,255,255,0.8);
