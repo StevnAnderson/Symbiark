@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="72" viewBox="0 0 96 72">
+  <defs>
+    <linearGradient id="c1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d7f3ff"/>
+      <stop offset="100%" stop-color="#5fa8d8"/>
+    </linearGradient>
+    <linearGradient id="c2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9b8ff"/>
+      <stop offset="100%" stop-color="#6d5bd6"/>
+    </linearGradient>
+    <linearGradient id="c3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b8fff0"/>
+      <stop offset="100%" stop-color="#3aa7a0"/>
+    </linearGradient>
+  </defs>
+  <!-- ground glow -->
+  <ellipse cx="48" cy="64" rx="34" ry="6" fill="#7dd3fc" opacity="0.18"/>
+  <!-- back crystals -->
+  <polygon points="18,62 28,18 38,62" fill="url(#c2)" stroke="#b9a7ff" stroke-width="1"/>
+  <polygon points="28,18 38,62 32,62" fill="#5847b8" opacity="0.35"/>
+  <polygon points="58,62 68,24 78,62" fill="url(#c1)" stroke="#d7f3ff" stroke-width="1"/>
+  <polygon points="68,24 78,62 72,62" fill="#3f7fb3" opacity="0.35"/>
+  <!-- middle crystals -->
+  <polygon points="34,64 46,8 58,64" fill="url(#c1)" stroke="#e8fbff" stroke-width="1"/>
+  <polygon points="46,8 58,64 50,64" fill="#4b8fc2" opacity="0.35"/>
+  <polygon points="10,64 20,34 30,64" fill="url(#c3)" stroke="#d8fff8" stroke-width="1"/>
+  <polygon points="20,34 30,64 24,64" fill="#2f8a84" opacity="0.35"/>
+  <polygon points="64,64 74,36 84,64" fill="url(#c2)" stroke="#ddd3ff" stroke-width="1"/>
+  <polygon points="74,36 84,64 78,64" fill="#5a49b7" opacity="0.35"/>
+  <!-- front crystal -->
+  <polygon points="42,66 52,28 62,66" fill="url(#c3)" stroke="#ecfffb" stroke-width="1"/>
+  <polygon points="52,28 62,66 56,66" fill="#2f8f88" opacity="0.32"/>
+  <!-- sparkles -->
+  <circle cx="46" cy="18" r="1.5" fill="#ffffff" opacity="0.9"/>
+  <circle cx="68" cy="30" r="1.2" fill="#ffffff" opacity="0.8"/>
+  <circle cx="24" cy="40" r="1" fill="#ffffff" opacity="0.8"/>
+</svg>

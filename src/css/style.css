@@ -243,7 +243,7 @@ button:disabled {
   right: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   padding: 8px 8px max(8px, env(safe-area-inset-bottom));
   background: rgba(11, 15, 23, 0.97);
@@ -405,6 +405,7 @@ button:disabled {
 .node-wood { left: 6%; bottom: 10%; }
 .node-stone { right: 6%; bottom: -2%; opacity: 0.35; filter: grayscale(0.6); }
 .node-stone.active { opacity: 1; filter: none; }
+.node-stone .node-label { margin-top: 0; margin-bottom: 4px; }
 
 .quarry-image {
   display: none;
@@ -436,17 +437,14 @@ button:disabled {
 .bush.b2 { width: 40px; height: 34px; left: 22px; bottom: 0; }
 .bush.b3 { width: 28px; height: 24px; left: 50px; background: #4aa85d; }
 
-/* Rocks */
-.rock {
-  position: absolute;
-  bottom: 0;
-  background: #7b8797;
-  border: 2px solid #a0aec0;
-  border-radius: 40% 60% 20% 20%;
+/* Minerals (crystalline) */
+.minerals-image {
+  width: 84px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45));
 }
-.rock.r1 { width: 30px; height: 20px; left: 10px; }
-.rock.r2 { width: 36px; height: 28px; left: 30px; background: #6b7688; }
-.rock.r3 { width: 22px; height: 16px; left: 56px; }
 
 /* Front Line units */
 .frontliner {
@@ -614,11 +612,35 @@ button:disabled {
 .ark-hotspot:focus-visible .ark-hotspot-label {
   opacity: 1;
 }
-.hotspot-log { left: 18%; top: 81%; }
+/* Middle 3 bottom hotspots (left-to-right): Log, Skills, Support Me */
 .hotspot-combat { left: 34%; top: 79%; }
-.hotspot-planet { left: 50%; top: 75%; }
+.hotspot-planet { left: 50%; top: 79%; }
 .hotspot-base { left: 66%; top: 79%; }
-.hotspot-skills { left: 82%; top: 81%; }
+.hotspot-combat .ark-hotspot-label,
+.hotspot-planet .ark-hotspot-label,
+.hotspot-base .ark-hotspot-label { opacity: 1; }
+
+.hotspot-main-planet {
+  left: 50%;
+  top: 37.5%; /* center of 25%..50% band */
+  width: 50%;
+  height: 25%;
+  transform: translate(-50%, -50%);
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+}
+.hotspot-main-planet:hover,
+.hotspot-main-planet:focus-visible {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: var(--accent);
+}
+.hotspot-main-planet .ark-hotspot-label {
+  opacity: 1;
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  font-size: 14px;
+  padding: 8px 14px;
+}
 
 .upgrade-list {
   display: grid;

@@ -548,7 +548,7 @@ function tick(dt, options = {}) {
 
   // Auto-frontliner via Prosperity (starts builds when affordable)
   if (state.autoFrontliner && !state.frontlinerBuild.active && canStartFrontlinerBuild()) {
-    buildFighter();
+    startFrontlinerBuild(true, offline);
   }
 
   updateFrontliners(dt);
@@ -900,6 +900,15 @@ function render() {
     document.getElementById("fighterCostText").textContent = `${fighterCost} Minerals • ${getFrontlinerBuildDuration()}s build`;
   }
 
+  const autoFrontlinerToggleBtn = document.getElementById("toggleAutoFrontlinerBtn");
+  if (autoFrontlinerToggleBtn) {
+    autoFrontlinerToggleBtn.disabled = !state.autoFrontlinerOwned;
+    autoFrontlinerToggleBtn.firstChild.textContent = state.autoFrontliner ? "Auto: ON" : "Auto: OFF";
+    document.getElementById("autoFrontlinerToggleText").textContent = state.autoFrontlinerOwned
+      ? "Auto-builds front line units when affordable"
+      : "Buy Auto-Frontliner to unlock";
+  }
+
   const combatBtn = document.getElementById("toggleCombatBtn");
   combatBtn.disabled = !state.quarryBuilt || state.conquered;
   combatBtn.firstChild.textContent = state.conquered
@@ -937,6 +946,14 @@ function render() {
   document.getElementById("autoGathererCost").textContent = state.autoGathererOwned
     ? "Owned — toggle in Base tab"
     : "1 Prosperity (Auto-buys gatherers)";
+
+  const autoFrontlinerBtn = document.getElementById("autoFrontlinerBtn");
+  if (autoFrontlinerBtn) {
+    autoFrontlinerBtn.disabled = state.autoFrontlinerOwned || state.tribute < 2;
+    document.getElementById("autoFrontlinerCost").textContent = state.autoFrontlinerOwned
+      ? "Owned — toggle in Combat tab"
+      : "2 Prosperity (Auto-builds front line)";
+  }
 
   const resCost = 2 + state.research;
   const resBtn = document.getElementById("researchBtn");

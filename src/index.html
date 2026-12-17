@@ -47,20 +47,17 @@
         </div>
         <div class="ark-view">
           <img src="assets/ark.png" alt="Ark control view" class="ark-image" />
-          <button class="ark-hotspot hotspot-log" onclick="switchTab('log')" aria-label="Open Log tab">
+          <button class="ark-hotspot hotspot-main-planet" onclick="switchTab('planet')" aria-label="Open Planet tab">
+            <span class="ark-hotspot-label">Enter Planet</span>
+          </button>
+          <button class="ark-hotspot hotspot-combat" onclick="switchTab('log')" aria-label="Open Log tab">
             <span class="ark-hotspot-label">Log</span>
           </button>
-          <button class="ark-hotspot hotspot-combat" onclick="switchTab('combat')" aria-label="Open Combat tab">
-            <span class="ark-hotspot-label">Combat</span>
-          </button>
-          <button class="ark-hotspot hotspot-planet" onclick="switchTab('planet')" aria-label="Open Planet tab">
-            <span class="ark-hotspot-label">Planet</span>
-          </button>
-          <button class="ark-hotspot hotspot-base" onclick="switchTab('base')" aria-label="Open Base tab">
-            <span class="ark-hotspot-label">Base</span>
-          </button>
-          <button class="ark-hotspot hotspot-skills" onclick="switchTab('skills')" aria-label="Open Skills tab">
+          <button class="ark-hotspot hotspot-planet" onclick="switchTab('skills')" aria-label="Open Skills tab">
             <span class="ark-hotspot-label">Skills</span>
+          </button>
+          <button class="ark-hotspot hotspot-base" onclick="switchTab('support')" aria-label="Open Support Me tab">
+            <span class="ark-hotspot-label">Support Me!</span>
           </button>
         </div>
       </div>
@@ -104,11 +101,11 @@
           </div>
 
           <div class="node node-stone" id="nodeStone">
-            <img src="assets/quarry.png" alt="Quarry" class="quarry-image" id="quarryImage" />
-            <div class="node-icon rocks">
-              <span class="rock r1"></span><span class="rock r2"></span><span class="rock r3"></span>
-            </div>
             <div class="node-label">Minerals</div>
+            <img src="assets/quarry.png" alt="Quarry" class="quarry-image" id="quarryImage" />
+            <div class="node-icon minerals">
+              <img src="assets/minerals.svg" alt="Mineral crystals" class="minerals-image" />
+            </div>
           </div>
 
           <!-- Base -->
@@ -117,9 +114,7 @@
             id="baseStructure"
             role="button"
             tabindex="0"
-            title="Open Base tab"
-            onclick="switchTab('base')"
-            onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); switchTab('base'); }"
+            title="Base"
           >
             <div class="build-bar-wrap" id="workerBuildWrap">
               <div class="build-bar" id="workerBuildBar"></div>
@@ -163,10 +158,7 @@
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- BASE TAB -->
-    <section class="tab-screen" id="tab-base">
       <div class="card">
         <div class="card-title">
           <span>Base &amp; Extraction</span>
@@ -208,10 +200,7 @@
           </button>
         </div>
       </div>
-    </section>
 
-    <!-- COMBAT TAB -->
-    <section class="tab-screen" id="tab-combat">
       <div class="card">
         <div class="card-title">
           <span>Planetary Resistance</span>
@@ -233,6 +222,10 @@
           <button id="buildFighterBtn" onclick="buildFighter()" disabled>
             + Front Line
             <span class="btn-cost" id="fighterCostText">25 Minerals • +5 XP on build</span>
+          </button>
+          <button id="toggleAutoFrontlinerBtn" onclick="toggleAutoFrontliner()" disabled>
+            Auto: OFF
+            <span class="btn-cost" id="autoFrontlinerToggleText">Buy Auto-Frontliner to unlock</span>
           </button>
           <button id="toggleCombatBtn" onclick="toggleCombat()" disabled>
             Engage Resistance: OFF
@@ -288,6 +281,10 @@
             Auto-Gatherer
             <span class="btn-cost" id="autoGathererCost">1 Prosperity (Buys when affordable)</span>
           </button>
+          <button id="autoFrontlinerBtn" onclick="buyAutoFrontliner()">
+            Auto-Frontliner
+            <span class="btn-cost" id="autoFrontlinerCost">2 Prosperity (Auto-builds front line)</span>
+          </button>
           <button id="researchBtn" onclick="buyResearch()">
             Research Star Chart
             <span class="btn-cost" id="researchCost">2 Prosperity • Progress: 0 / 3</span>
@@ -298,6 +295,26 @@
           Launch to Next Planet (Prestige)
           <span class="btn-cost" id="prestigeHint">Requires 3 Star Chart Research</span>
         </button>
+      </div>
+    </section>
+
+    <!-- SUPPORT ME TAB -->
+    <section class="tab-screen" id="tab-support">
+      <div class="card">
+        <div class="card-title">
+          <span>Support Me!</span>
+          <span class="sub">A totally serious business plan</span>
+        </div>
+        <p style="margin-bottom: 10px; color: var(--muted); font-size: 13px; line-height: 1.6;">
+          Whoa there, space captain. If you're reading this, you are <strong style="color: var(--text);">absurdly early</strong>.
+          Like "the paint is still wet, the aliens haven't signed their paperwork, and the Ark's coffee machine is just a bucket labeled COFFEE" early.
+          This tab is a placeholder, which is game-dev for "I had a cool idea, then immediately got distracted by making rocks shinier."
+        </p>
+        <p style="color: var(--muted); font-size: 13px; line-height: 1.6;">
+          Eventually this might hold ways to support development, cheer from the sidelines, or beam motivational snacks into the void.
+          For now, your support is simply playing the game before it makes sense, which is honestly the bravest form of QA.
+          Welcome to the party. Please don't touch the mysterious buttons. (There are no mysterious buttons yet. That's the problem.)
+        </p>
       </div>
     </section>
 
@@ -312,22 +329,19 @@
 
   <nav class="tab-bar" id="tabBar">
     <button class="tab-btn active" data-tab="ark" onclick="switchTab('ark')">
-      <span class="tab-icon">✧</span><span class="tab-label">Ark</span>
+      <span class="tab-icon">&#x1F6F8;</span><span class="tab-label">Ark</span>
     </button>
     <button class="tab-btn" data-tab="planet" onclick="switchTab('planet')">
-      <span class="tab-icon">⌂</span><span class="tab-label">Planet</span>
-    </button>
-    <button class="tab-btn" data-tab="base" onclick="switchTab('base')">
-      <span class="tab-icon">⛏</span><span class="tab-label">Base</span>
-    </button>
-    <button class="tab-btn" data-tab="combat" onclick="switchTab('combat')">
-      <span class="tab-icon">⚔</span><span class="tab-label">Combat</span>
+      <span class="tab-icon">&#x1FA90;</span><span class="tab-label">Planet</span>
     </button>
     <button class="tab-btn" data-tab="skills" onclick="switchTab('skills')">
-      <span class="tab-icon">★</span><span class="tab-label">Skills</span>
+      <span class="tab-icon">&#x26A1;</span><span class="tab-label">Skills</span>
+    </button>
+    <button class="tab-btn" data-tab="support" onclick="switchTab('support')">
+      <span class="tab-icon">&#x1F496;</span><span class="tab-label">Support</span>
     </button>
     <button class="tab-btn" data-tab="log" onclick="switchTab('log')">
-      <span class="tab-icon">≡</span><span class="tab-label">Log</span>
+      <span class="tab-icon">&#x1F4DC;</span><span class="tab-label">Log</span>
     </button>
   </nav>
 
