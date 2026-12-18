@@ -243,7 +243,7 @@ button:disabled {
   right: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   padding: 8px 8px max(8px, env(safe-area-inset-bottom));
   background: rgba(11, 15, 23, 0.97);
@@ -274,6 +274,79 @@ button:disabled {
 
 .tab-icon { font-size: 16px; line-height: 1; }
 .tab-label { font-size: 11px; }
+
+/* Solar system navigation map */
+.solar-system-help {
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+.solar-system-map {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  line-height: 0;
+  background: #090f20;
+}
+.solar-system-map > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.solar-system-hotspot {
+  position: absolute;
+  width: 10%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid rgba(186, 230, 253, 0.35);
+  border-radius: 50%;
+  background: rgba(8, 15, 30, 0.18);
+  color: #fff;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.solar-system-hotspot > span {
+  display: grid;
+  place-items: center;
+  width: clamp(20px, 3vw, 30px);
+  aspect-ratio: 1;
+  margin: auto;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  background: rgba(7, 13, 26, 0.85);
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 800;
+  text-shadow: 0 1px 3px #000;
+}
+.solar-system-hotspot:hover:not(:disabled),
+.solar-system-hotspot:focus-visible,
+.solar-system-hotspot.is-current {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: #7dd3fc;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.75);
+  outline: none;
+}
+.solar-system-hotspot:active:not(:disabled) {
+  transform: translate(-50%, -50%);
+}
+.solar-system-hotspot:disabled {
+  opacity: 0.22;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+.solar-p1 { left: 64.73%; top: 57.29%; }
+.solar-p2 { left: 33.33%; top: 37.37%; }
+.solar-p3 { left: 50%; top: 13.02%; }
+.solar-p4 { left: 68.08%; top: 29.95%; }
+.solar-p5 { left: 24.26%; top: 62.76%; }
+.solar-p6 { left: 33.48%; top: 87.24%; }
+.solar-p7 { left: 84.45%; top: 48.83%; }
+.solar-p8 { left: 15.77%; top: 26.04%; }
+.solar-p9 { left: 89.66%; top: 71.61%; }
 
 /* Planet scene */
 .scene {

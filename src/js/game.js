@@ -196,6 +196,33 @@ function activateArkSelectedPlanet() {
   activatePlanet(arkPlanetIndex);
 }
 
+function navigateToSolarPlanet(index) {
+  const target = Math.floor(Number(index));
+  if (!Number.isFinite(target) || target < 0 || target > state.highestUnlockedPlanet) return;
+  arkPlanetIndex = target;
+  renderArkPlanet();
+  activatePlanet(target);
+  switchTab('planet');
+}
+
+function renderSolarSystem() {
+  const currentName = document.getElementById('solarCurrentPlanetName');
+  if (currentName) currentName.textContent = `Currently at ${PLANETS[state.planetIndex] || `Deep Sector ${state.planetIndex + 1}`}`;
+  document.querySelectorAll('.solar-system-hotspot').forEach(button => {
+    const index = Number(button.dataset.planet);
+    const unlocked = index <= state.highestUnlockedPlanet;
+    const current = index === state.planetIndex;
+    button.disabled = !unlocked;
+    button.classList.toggle('is-current', current);
+    button.title = unlocked
+      ? `${PLANETS[index]}${current ? ' — Current planet' : ' — Travel here'}`
+      : `${PLANETS[index]} — Locked`;
+    button.setAttribute('aria-label', button.title);
+    if (current) button.setAttribute('aria-current', 'location');
+    else button.removeAttribute('aria-current');
+  });
+}
+
 function createGatherer(resourceType = "wood") {
   return {
     resource: resourceType,
@@ -1093,6 +1120,7 @@ function renderScene(stepDurs) {
 
 function render() {
   const pName = PLANETS[state.planetIndex] || `Deep Sector ${state.planetIndex + 1}`;
+  renderSolarSystem();
   document.getElementById("planetName").textContent = pName;
   document.getElementById("baseSummary").textContent =
     `• Bases: ${state.bases} | Gatherers: ${state.gatherers.length}/${maxGatherers()}`;

@@ -98,6 +98,29 @@
       </div>
     </section>
 
+    <!-- SOLAR SYSTEM TAB -->
+    <section class="tab-screen" id="tab-solar-system">
+      <div class="card">
+        <div class="card-title">
+          <span>Solar System</span>
+          <span class="sub" id="solarCurrentPlanetName">Currently at Planet I: Verdant Drift</span>
+        </div>
+        <p class="sub solar-system-help">Select an unlocked planet to travel there. Locked planets unlock as you progress.</p>
+        <div class="solar-system-map" id="solarSystemMap">
+          <img src="assets/solar-system-map.png" alt="Map of the nine planets orbiting their star" />
+          <button class="solar-system-hotspot solar-p1" data-planet="0" onclick="navigateToSolarPlanet(0)" aria-label="Planet I: Verdant Drift" title="Planet I: Verdant Drift"><span>1</span></button>
+          <button class="solar-system-hotspot solar-p2" data-planet="1" onclick="navigateToSolarPlanet(1)" aria-label="Planet II: Basalt Crown" title="Planet II: Basalt Crown"><span>2</span></button>
+          <button class="solar-system-hotspot solar-p3" data-planet="2" onclick="navigateToSolarPlanet(2)" aria-label="Planet III: Cinder Reach" title="Planet III: Cinder Reach"><span>3</span></button>
+          <button class="solar-system-hotspot solar-p4" data-planet="3" onclick="navigateToSolarPlanet(3)" aria-label="Planet IV: Aether Spire" title="Planet IV: Aether Spire"><span>4</span></button>
+          <button class="solar-system-hotspot solar-p5" data-planet="4" onclick="navigateToSolarPlanet(4)" aria-label="Planet V: Obsidian Halo" title="Planet V: Obsidian Halo"><span>5</span></button>
+          <button class="solar-system-hotspot solar-p6" data-planet="5" onclick="navigateToSolarPlanet(5)" aria-label="Planet VI: Luminous Expanse" title="Planet VI: Luminous Expanse"><span>6</span></button>
+          <button class="solar-system-hotspot solar-p7" data-planet="6" onclick="navigateToSolarPlanet(6)" aria-label="Planet VII: Shattered Meridian" title="Planet VII: Shattered Meridian"><span>7</span></button>
+          <button class="solar-system-hotspot solar-p8" data-planet="7" onclick="navigateToSolarPlanet(7)" aria-label="Planet VIII: Umbral Garden" title="Planet VIII: Umbral Garden"><span>8</span></button>
+          <button class="solar-system-hotspot solar-p9" data-planet="8" onclick="navigateToSolarPlanet(8)" aria-label="Planet IX: Celestial Forge" title="Planet IX: Celestial Forge"><span>9</span></button>
+        </div>
+      </div>
+    </section>
+
     <!-- PLANET TAB (animated gather loop) -->
     <section class="tab-screen" id="tab-planet">
       <div class="card">
@@ -405,6 +428,9 @@
   <nav class="tab-bar" id="tabBar">
     <button class="tab-btn active" data-tab="ark" onclick="switchTab('ark')">
       <span class="tab-icon">&#x1F6F8;</span><span class="tab-label">Ark</span>
+    </button>
+    <button class="tab-btn" data-tab="solar-system" onclick="switchTab('solar-system')">
+      <span class="tab-icon">&#x2600;</span><span class="tab-label">Solar System</span>
     </button>
     <button class="tab-btn" data-tab="planet" onclick="switchTab('planet')">
       <span class="tab-icon">&#x1FA90;</span><span class="tab-label">Planet</span>
