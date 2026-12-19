@@ -89,12 +89,13 @@
             Export Save
             <span class="btn-cost">Download a backup of your progress</span>
           </button>
-          <button type="button" onclick="document.getElementById('saveImportFile').click()">
-            Import Save
-            <span class="btn-cost">Load a previously exported save</span>
-          </button>
-          <input id="saveImportFile" type="file" accept="application/json,.json" hidden onchange="importSaveFile(this)" />
+          <label class="save-import-label" for="saveImportFile">
+            <span>Import Save</span>
+            <span class="btn-cost">Choose a previously exported save</span>
+            <input id="saveImportFile" type="file" accept="application/json,.json,.txt" onchange="if(window.importSaveFile){window.importSaveFile(this)}" />
+          </label>
         </div>
+        <div id="saveImportStatus" class="sub" role="status" aria-live="polite"></div>
       </div>
     </section>
 

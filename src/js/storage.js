@@ -232,33 +232,101 @@ function exportSaveFile() {
   URL.revokeObjectURL(url);
 }
 
+function normalizeImportedSave(parsed) {
+  if (!parsed || typeof parsed !== "object") return null;
+
+  // Standard export format: { version, savedAt, state }
+  if (parsed.state && typeof parsed.state === "object") return parsed;
+
+  // Raw state object (no wrapper) ? wrap it so migration/loading can proceed.
+  const looksLikeState = (
+    "planetIndex" in parsed ||
+    "gatherers" in parsed ||
+    "wood" in parsed ||
+    "stone" in parsed ||
+    "frontliners" in parsed ||
+    "planetStates" in parsed
+  );
+  if (looksLikeState) {
+    return {
+      version: typeof parsed.version === "number" ? parsed.version : 1,
+      savedAt: typeof parsed.savedAt === "number" ? parsed.savedAt : Date.now(),
+      state: parsed
+    };
+  }
+
+  return null;
+}
+
+let _importInFlight = false;
 function importSaveFile(input) {
   const file = input && input.files && input.files[0];
-  if (!file) return;
+  const status = document.getElementById("saveImportStatus");
+  if (_importInFlight) return;
+  if (!file) {
+    if (status) status.textContent = "No save file selected.";
+    return;
+  }
+
+  _importInFlight = true;
+  if (status) status.textContent = `Reading ${file.name}...`;
+  console.log("[Symbiark] Importing save file:", file.name, file.size);
+
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const save = migrateSave(JSON.parse(String(reader.result || "")));
+      const text = String(reader.result || "").replace(/^\uFEFF/, "").trim();
+      const parsed = JSON.parse(text);
+      const normalized = normalizeImportedSave(parsed);
+      const save = migrateSave(normalized);
       if (!save || !save.state || typeof save.state !== "object") {
         throw new Error("This file is not a supported Symbiark save.");
       }
-      const current = localStorage.getItem(SAVE_KEY);
-      if (current) localStorage.setItem(`${SAVE_KEY}.backup.${Date.now()}`, current);
+
       save.version = SAVE_VERSION;
-      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+      const importedRaw = JSON.stringify(save);
+
+      // Consolidate the best currently loaded save before replacing it, then remove
+      // stale versioned keys so they cannot override this explicit import on reload.
+      saveGame();
+      const current = localStorage.getItem(SAVE_KEY);
+      LEGACY_SAVE_KEYS.forEach(key => localStorage.removeItem(key));
+      if (current) localStorage.setItem(`${SAVE_KEY}.backup.${Date.now()}`, current);
+      localStorage.setItem(SAVE_KEY, importedRaw);
+      sessionStorage.setItem("symbiark.importNotice", "1");
+
+      if (status) status.textContent = "Save loaded. Reloading...";
+      console.log("[Symbiark] Save import applied, reloading.");
       window.location.reload();
     } catch (err) {
       console.warn("[Symbiark] Save import failed:", err);
+      if (status) status.textContent = `Import failed: ${err.message || "unsupported save file"}`;
       alert("Could not import that save. Choose a valid Symbiark save JSON file.");
+    } finally {
+      _importInFlight = false;
+      // Allow selecting the same file again.
       input.value = "";
     }
   };
+
   reader.onerror = () => {
+    console.warn("[Symbiark] Save import could not read file.");
+    if (status) status.textContent = "Could not read that save file.";
     alert("Could not read that save file.");
     input.value = "";
   };
+
   reader.readAsText(file);
 }
+
+const saveImportInput = document.getElementById("saveImportFile");
+if (saveImportInput) {
+  saveImportInput.addEventListener("change", () => importSaveFile(saveImportInput));
+  saveImportInput.addEventListener("input", () => importSaveFile(saveImportInput));
+}
+window.importSaveFile = importSaveFile;
+window.exportSaveFile = exportSaveFile;
+window.resetSave = resetSave;
 
 function resetSave() {
   lastSavedAt = 0;

@@ -246,6 +246,109 @@ function getCarryAmount() {
   return 1 + state.skills.industry + Math.floor(state.planetIndex * 0.5);
 }
 
+function getCarryAmountForPlanet(planetIndex) {
+  return 1 + state.skills.industry + Math.floor((Number(planetIndex) || 0) * 0.5);
+}
+
+function getWorkerBuildDurationForPlanet(planet) {
+  return Math.max(5, Math.round(20 * Math.pow(0.85, planet.workerBuildSpeedLevel || 0)));
+}
+
+function getFrontlinerBuildDurationForPlanet(planet) {
+  return Math.max(5, Math.round(20 * Math.pow(0.85, planet.frontlinerBuildSpeedLevel || 0)));
+}
+
+function getFighterCostForPlanet(planet) {
+  const level = Math.max(0, Math.floor(Number(state.prosperityUpgrades?.frontlinerInflation) || 0));
+  const costGrowth = Math.max(1.02, 1.15 - level * 0.01);
+  const fighters = Array.isArray(planet.frontliners) ? planet.frontliners.length : (Number(planet.fighters) || 0);
+  return Math.floor(25 * Math.pow(costGrowth, fighters));
+}
+
+function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
+  if (!planet || typeof planet !== 'object') return;
+  const offline = Boolean(options.offline);
+  const durations = getStepDurations();
+  const carry = getCarryAmountForPlanet(planetIndex);
+  planet.gatherers = Array.isArray(planet.gatherers) ? planet.gatherers : [];
+  planet.frontliners = Array.isArray(planet.frontliners) ? planet.frontliners : [];
+  planet.workerBuild = planet.workerBuild || { active: false, elapsed: 0, duration: 20, type: 'wood' };
+  planet.frontlinerBuild = planet.frontlinerBuild || { active: false, elapsed: 0, duration: 20 };
+  planet.frontline = planet.frontline || { stage: 0, progress: 0, established: false, deployed: false };
+
+  for (const g of planet.gatherers) {
+    g.elapsed = (Number(g.elapsed) || 0) + dt;
+    let safety = 0;
+    while (safety < 8) {
+      const stepDur = durations[g.step] || 0;
+      if (stepDur > 0 && g.elapsed < stepDur) break;
+      if (stepDur > 0) g.elapsed -= stepDur;
+      else g.elapsed = 0;
+      if (g.step === 3) {
+        if (g.resource === 'stone' && planet.quarryBuilt) planet.stone = (Number(planet.stone) || 0) + carry;
+        else planet.wood = (Number(planet.wood) || 0) + carry;
+        g.step = 0;
+      } else {
+        g.step = ((Number(g.step) || 0) + 1) % 4;
+      }
+      safety++;
+      if ((durations[g.step] || 0) > 0) break;
+    }
+  }
+
+  const maxG = (Number(planet.bases) || 1) * 10;
+  if (planet.workerBuild.active) {
+    planet.workerBuild.elapsed = (Number(planet.workerBuild.elapsed) || 0) + dt;
+    if (planet.workerBuild.elapsed >= (Number(planet.workerBuild.duration) || getWorkerBuildDurationForPlanet(planet))) {
+      planet.workerBuild.active = false;
+      planet.workerBuild.elapsed = 0;
+      planet.gatherers.push(createGatherer(planet.workerBuild.type || 'wood'));
+      gainXp(2);
+    }
+  }
+  if (planet.autoGatherer && !planet.workerBuild.active && (Number(planet.wood) || 0) >= (Number(planet.gathererCost) || 30) && planet.gatherers.length < maxG) {
+    planet.wood -= (Number(planet.gathererCost) || 30);
+    const stone = planet.gatherers.filter(x => x.resource === 'stone').length;
+    const woodCount = planet.gatherers.length - stone;
+    const type = (planet.quarryBuilt && planet.splitStone && stone < woodCount) ? 'stone' : 'wood';
+    planet.workerBuild.active = true;
+    planet.workerBuild.elapsed = 0;
+    planet.workerBuild.type = type;
+    planet.workerBuild.duration = getWorkerBuildDurationForPlanet(planet);
+    const gathererGrowth = Math.max(1.02, 1.12 - getProsperityUpgradeLevel('gathererInflation') * 0.01);
+    planet.gathererCost = Math.floor((Number(planet.gathererCost) || 30) * gathererGrowth);
+  }
+
+  const fighterCost = getFighterCostForPlanet(planet);
+  if (planet.frontlinerBuild.active) {
+    planet.frontlinerBuild.elapsed = (Number(planet.frontlinerBuild.elapsed) || 0) + dt;
+    if (planet.frontlinerBuild.elapsed >= (Number(planet.frontlinerBuild.duration) || getFrontlinerBuildDurationForPlanet(planet))) {
+      planet.frontlinerBuild.active = false;
+      planet.frontlinerBuild.elapsed = 0;
+      planet.frontliners.push({ phase: (planet.frontline.deployed || planet.frontline.established) ? 'frontline' : 'march_in', x: 50, y: 68, targetX: 62, targetY: 66, bob: Math.random() * Math.PI * 2, flx: -5 - Math.random() * 15, fly: 88 + Math.random() * 10, fldir: 1, flspeed: 7 + Math.random() * 7, flturn: Math.random() * 6 });
+      planet.fighters = planet.frontliners.length;
+      gainXp(5);
+    }
+  }
+  if (planet.autoFrontliner && !planet.frontlinerBuild.active && planet.quarryBuilt && (Number(planet.stone) || 0) >= fighterCost) {
+    planet.stone -= fighterCost;
+    planet.frontlinerBuild.active = true;
+    planet.frontlinerBuild.elapsed = 0;
+    planet.frontlinerBuild.duration = getFrontlinerBuildDurationForPlanet(planet);
+  }
+
+  // Frontline terraforming progress for inactive planets (no visual movement needed).
+  if (planet.frontline && !planet.frontline.established && planet.frontline.deployed && planet.frontliners.length > 0 && planet.frontline.stage >= 0 && planet.frontline.stage <= 2) {
+    const rate = planet.frontliners.length * 1.5 + Math.max(0, planet.frontliners.length - 10) * 0.5;
+    planet.frontline.progress = (Number(planet.frontline.progress) || 0) + rate * dt;
+    while (planet.frontline.stage >= 0 && planet.frontline.stage <= 2 && planet.frontline.progress >= FRONTLINE_STAGES[planet.frontline.stage].target) {
+      planet.frontline.progress -= FRONTLINE_STAGES[planet.frontline.stage].target;
+      planet.frontline.stage += 1;
+    }
+    if (planet.frontline.stage >= 3) planet.frontline.progress = 0;
+  }
+}
+
 function getFighterAtk() {
   return 4 + state.skills.combat * 3;
 }
@@ -790,9 +893,41 @@ function launchNewPlanet() {
 
 let combatAccum = 0;
 let saveAccum = 0;
+let gameSpeedMultiplier = 1;
+
+function installLocalSpeedControls() {
+  const hostname = window.location.hostname;
+  const localOnly = window.location.protocol === 'file:'
+    || hostname === 'localhost'
+    || hostname === '127.0.0.1'
+    || hostname === '::1'
+    || hostname === '[::1]';
+  if (!localOnly) return;
+
+  const planetTab = document.getElementById('tab-planet');
+  if (!planetTab || document.getElementById('localSpeedControls')) return;
+  const card = document.createElement('div');
+  card.className = 'card local-speed-controls';
+  card.id = 'localSpeedControls';
+  card.innerHTML = '<div class="card-title"><span>Local Test Speed</span><span class="sub">Only available on this device</span></div><label for="localGameSpeed">Simulation speed</label><select id="localGameSpeed"><option value="1">1× (normal)</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="25">25×</option><option value="50">50×</option><option value="100">100×</option></select>';
+  planetTab.appendChild(card);
+  document.getElementById('localGameSpeed').addEventListener('change', event => {
+    gameSpeedMultiplier = Math.max(1, Number(event.target.value) || 1);
+  });
+}
+
+function tickBackgroundPlanets(dt) {
+  if (!state.planetStates || typeof state.planetStates !== 'object') return;
+  for (const [key, planet] of Object.entries(state.planetStates)) {
+    const idx = Number(key);
+    if (!Number.isInteger(idx) || idx === state.planetIndex) continue;
+    simulatePlanetProgress(planet, idx, dt, { offline: true });
+  }
+}
 
 function tick(dt, options = {}) {
   const offline = Boolean(options.offline);
+  const wallDt = Number.isFinite(options.wallDt) ? options.wallDt : dt;
   const emit = offline ? () => {} : log;
   const durations = getStepDurations();
   const carry = getCarryAmount();
@@ -865,6 +1000,11 @@ function tick(dt, options = {}) {
   updateFrontliners(dt);
   updateFrontlineProgress(dt, offline);
 
+  // Simulate non-active planets so they keep producing while you play elsewhere.
+  if (!options.skipBackgroundPlanets) {
+    tickBackgroundPlanets(dt);
+  }
+
   // Combat tick every 1s
   if (state.fighting && !state.conquered) {
     combatAccum += dt;
@@ -915,7 +1055,7 @@ function tick(dt, options = {}) {
   }
 
   if (!offline) {
-    saveAccum += dt;
+    saveAccum += wallDt;
     if (saveAccum >= 10) {
       saveAccum = 0;
       saveGame();
@@ -1435,9 +1575,14 @@ if (!loadedExistingSave) {
   log("Progress restored from local save.");
   applyOfflineProgressSeconds((Date.now() - getLastSavedAt()) / 1000, "away");
 }
+if (sessionStorage.getItem('symbiark.importNotice') === '1') {
+  sessionStorage.removeItem('symbiark.importNotice');
+  log('Save imported successfully.');
+}
 captureCurrentPlanetState();
 render();
 renderArkPlanet();
+installLocalSpeedControls();
 saveGame();
 
 let lastTime = Date.now();
@@ -1450,6 +1595,6 @@ setInterval(() => {
   if (dt >= MIN_OFFLINE_SECONDS) {
     applyOfflineProgressSeconds(dt, "resumed");
   } else {
-    tick(dt);
+    tick(dt * gameSpeedMultiplier, { wallDt: dt });
   }
 }, 100);
