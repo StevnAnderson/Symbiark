@@ -79,7 +79,8 @@ const state = {
     stage: 0, // 0 atmosphere, 1 water, 2 life, 3 establish ready, 4 established
     progress: 0,
     established: false,
-    deployed: false
+    deployed: false,
+    checkpoint: 0 // 0-3 checkpoints purchased in the current phase
   },
   gatherers: []
 };
@@ -171,7 +172,7 @@ function createPlanetState(index) {
     enemyDps: Math.round(3 * Math.pow(1.4, index)),
     autoGathererOwned: false, autoGatherer: false, autoFrontlinerOwned: false, autoFrontliner: false,
     research: 0, researchTarget: 3 + index,
-    frontline: { stage: 0, progress: 0, established: false, deployed: false },
+    frontline: { stage: 0, progress: 0, established: false, deployed: false, checkpoint: 0 },
     gatherers: Array.from({ length: startingWorkers }, () => createGatherer('wood'))
   };
 }
@@ -274,7 +275,7 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
   planet.frontliners = Array.isArray(planet.frontliners) ? planet.frontliners : [];
   planet.workerBuild = planet.workerBuild || { active: false, elapsed: 0, duration: 20, type: 'wood' };
   planet.frontlinerBuild = planet.frontlinerBuild || { active: false, elapsed: 0, duration: 20 };
-  planet.frontline = planet.frontline || { stage: 0, progress: 0, established: false, deployed: false };
+  planet.frontline = planet.frontline || { stage: 0, progress: 0, established: false, deployed: false, checkpoint: 0 };
 
   for (const g of planet.gatherers) {
     g.elapsed = (Number(g.elapsed) || 0) + dt;
@@ -338,15 +339,7 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
   }
 
   // Frontline terraforming progress for inactive planets (no visual movement needed).
-  if (planet.frontline && !planet.frontline.established && planet.frontline.deployed && planet.frontliners.length > 0 && planet.frontline.stage >= 0 && planet.frontline.stage <= 2) {
-    const rate = planet.frontliners.length * 1.5 + Math.max(0, planet.frontliners.length - 10) * 0.5;
-    planet.frontline.progress = (Number(planet.frontline.progress) || 0) + rate * dt;
-    while (planet.frontline.stage >= 0 && planet.frontline.stage <= 2 && planet.frontline.progress >= FRONTLINE_STAGES[planet.frontline.stage].target) {
-      planet.frontline.progress -= FRONTLINE_STAGES[planet.frontline.stage].target;
-      planet.frontline.stage += 1;
-    }
-    if (planet.frontline.stage >= 3) planet.frontline.progress = 0;
-  }
+  addFrontlineProgress(planet.frontline, dt, planet.frontliners.length, true);
 }
 
 function getFighterAtk() {
@@ -402,40 +395,192 @@ const FRONTLINE_STAGES = [
   { key: 'done', label: 'Civilization Established', target: 0, image: 'assets/frontline-5.png' }
 ];
 
+const FRONTLINE_CHECKPOINT_LABELS = ['Survey Beacon', 'Supply Cache', 'Forward Camp'];
+const FRONTLINE_CHECKPOINT_COSTS = [
+  { biomass: 200, minerals: 100 }, // Create Atmosphere
+  { biomass: 400, minerals: 200 }, // Create Water
+  { biomass: 800, minerals: 400 }, // Create Life
+  { biomass: 1600, minerals: 800 } // Establish Civilization
+];
+
+function getFrontlineStageIndex(fl) {
+  const raw = Number(fl && fl.stage);
+  const idx = Number.isFinite(raw) ? Math.floor(raw) : 0;
+  return Math.max(0, Math.min(FRONTLINE_STAGES.length - 1, idx));
+}
+
+function getFrontlineCheckpointCount(fl) {
+  const raw = Number(fl && fl.checkpoint);
+  const count = Number.isFinite(raw) ? Math.floor(raw) : 0;
+  return Math.max(0, Math.min(3, count));
+}
+
+function getFrontlineCheckpointCost(stageIndex, checkpointIndex) {
+  const stage = Math.max(0, Math.min(FRONTLINE_CHECKPOINT_COSTS.length - 1, Math.floor(Number(stageIndex) || 0)));
+  const checkpoint = Math.max(0, Math.min(2, Math.floor(Number(checkpointIndex) || 0)));
+  const base = FRONTLINE_CHECKPOINT_COSTS[stage];
+  const scale = Math.pow(2, checkpoint);
+  return { biomass: base.biomass * scale, minerals: base.minerals * scale };
+}
+
+// Progress is capped until the next checkpoint is purchased. The final checkpoint
+// is the explicit hand-off to the next phase; stage 3 uses it to unlock Establish.
+function getFrontlineProgressLimit(fl) {
+  const stage = getFrontlineStageIndex(fl);
+  const target = Number(FRONTLINE_STAGES[stage].target) || 0;
+  if (target <= 0) return 0;
+  const checkpoint = getFrontlineCheckpointCount(fl);
+  if (checkpoint >= 3) return target;
+  return Math.ceil(target * (checkpoint + 1) / 3);
+}
+
+function getFrontlineRateForCount(count) {
+  const units = Math.max(0, Math.floor(Number(count) || 0));
+  if (units <= 0) return 0;
+  // More front liners = faster, with mild diminishing returns.
+  return units * 1.5 + Math.max(0, units - 10) * 0.5;
+}
+
 function getFrontlineStageDef() {
-  const fl = state.frontline || { stage: 0, progress: 0, established: false, deployed: false };
-  const idx = Math.max(0, Math.min(FRONTLINE_STAGES.length - 1, Math.floor(fl.stage || 0)));
+  const idx = getFrontlineStageIndex(state.frontline);
   return { ...FRONTLINE_STAGES[idx], index: idx };
 }
 
 function getFrontlineRate() {
   const count = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
-  if (count <= 0) return 0;
-  // More front liners = faster, with mild diminishing returns.
-  return count * 1.5 + Math.max(0, count - 10) * 0.5;
+  return getFrontlineRateForCount(count);
+}
+
+function advanceFrontlineStage(fl, stageIndex, offline) {
+  const completed = FRONTLINE_STAGES[stageIndex];
+  fl.progress = Math.max(0, (Number(fl.progress) || 0) - (Number(completed.target) || 0));
+  fl.stage = stageIndex + 1;
+  fl.checkpoint = 0;
+  if (fl.stage >= 3) {
+    fl.progress = 0;
+  } else {
+    fl.progress = Math.min(fl.progress, getFrontlineProgressLimit(fl));
+  }
+  if (!offline) {
+    if (fl.stage === 1) log('Front Line completed atmosphere generation. Water creation is next.');
+    else if (fl.stage === 2) log('Front Line created stable water systems. Life seeding is next.');
+    else if (fl.stage === 3) log('Front Line seeded life. Secure the checkpoints, then Establish (requires 50 Front Liners).');
+  }
+}
+
+function addFrontlineProgress(fl, dt, frontlinerCount, offline = false) {
+  if (!fl || fl.established || !fl.deployed) return;
+  const stage = getFrontlineStageIndex(fl);
+  if (stage < 0 || stage > 2) return;
+  const rate = getFrontlineRateForCount(frontlinerCount);
+  if (rate <= 0) return;
+
+  const target = Number(FRONTLINE_STAGES[stage].target) || 0;
+  const limit = getFrontlineProgressLimit(fl);
+  fl.progress = Math.min(limit, (Number(fl.progress) || 0) + rate * dt);
+  if (getFrontlineCheckpointCount(fl) >= 3 && fl.progress >= target) {
+    advanceFrontlineStage(fl, stage, offline);
+  }
+}
+
+function buyFrontlineCheckpoint(index) {
+  const fl = state.frontline;
+  if (!fl || fl.established) return;
+  const stage = getFrontlineStageIndex(fl);
+  if (stage > 3) return;
+  const next = getFrontlineCheckpointCount(fl);
+  if (Number(index) !== next || next >= 3) return;
+
+  const cost = getFrontlineCheckpointCost(stage, next);
+  if (state.wood < cost.biomass || state.stone < cost.minerals) return;
+
+  state.wood -= cost.biomass;
+  state.stone -= cost.minerals;
+  fl.checkpoint = next + 1;
+  log(`${FRONTLINE_CHECKPOINT_LABELS[next]} secured for ${stageDefLabel(stage)} (${fl.checkpoint}/3 checkpoints).`);
+  if (stage <= 2 && getFrontlineCheckpointCount(fl) >= 3) {
+    addFrontlineProgress(fl, 0, Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0), false);
+  }
+  render();
+  saveGame();
+}
+
+function stageDefLabel(stageIndex) {
+  return FRONTLINE_STAGES[Math.max(0, Math.min(FRONTLINE_STAGES.length - 1, Math.floor(Number(stageIndex) || 0)))].label;
 }
 
 function updateFrontlineProgress(dt, offline = false) {
   const fl = state.frontline;
-  if (!fl || fl.established) return;
-  if (!fl.deployed) return;
+  if (!fl) return;
   const count = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
-  if (count <= 0) return;
+  addFrontlineProgress(fl, dt, count, offline);
+}
 
-  // Stages 0-2 are work stages.
-  if (fl.stage >= 0 && fl.stage <= 2) {
-    const def = FRONTLINE_STAGES[fl.stage];
-    fl.progress += getFrontlineRate() * dt;
-    while (fl.stage >= 0 && fl.stage <= 2 && fl.progress >= FRONTLINE_STAGES[fl.stage].target) {
-      fl.progress -= FRONTLINE_STAGES[fl.stage].target;
-      fl.stage += 1;
-      if (!offline) {
-        if (fl.stage === 1) log('Front Line completed atmosphere generation. Water creation is next.');
-        else if (fl.stage === 2) log('Front Line created stable water systems. Life seeding is next.');
-        else if (fl.stage === 3) log('Front Line seeded life. Planet is ready to Establish (requires 50 Front Liners).');
-      }
-    }
-    if (fl.stage >= 3) fl.progress = 0;
+function normalizeFrontlineCheckpoints(fl) {
+  if (!fl || typeof fl !== 'object') return;
+  fl.stage = getFrontlineStageIndex(fl);
+  const rawCheckpoint = Number(fl.checkpoint);
+  let checkpoint = Number.isFinite(rawCheckpoint) ? Math.floor(rawCheckpoint) : 0;
+
+  // Existing v8 saves predate checkpoints. Infer how many were already earned in
+  // the current work phase from progress, but never grant the establish phase for free.
+  if (fl.checkpoint === undefined || fl.checkpoint === null) {
+    const target = Number(FRONTLINE_STAGES[fl.stage].target) || 0;
+    const progress = Math.max(0, Number(fl.progress) || 0);
+    checkpoint = fl.stage <= 2 && target > 0
+      ? (progress >= target ? 3 : progress >= target * 2 / 3 ? 2 : progress >= target / 3 ? 1 : 0)
+      : 0;
+  }
+  fl.checkpoint = Math.max(0, Math.min(3, checkpoint));
+  fl.progress = Math.max(0, Number(fl.progress) || 0);
+  if (!fl.established) {
+    if (fl.stage <= 2) fl.progress = Math.min(fl.progress, getFrontlineProgressLimit(fl));
+    else fl.progress = 0;
+  }
+}
+
+function normalizeAllFrontlineCheckpoints(target) {
+  if (!target || typeof target !== 'object') return;
+  if (target.frontline) normalizeFrontlineCheckpoints(target.frontline);
+  Object.values(target.planetStates || {}).forEach(planet => {
+    if (planet && typeof planet === 'object' && planet.frontline) normalizeFrontlineCheckpoints(planet.frontline);
+  });
+}
+
+function renderFrontlineCheckpointControls(fl) {
+  const heading = document.getElementById("frontlineCheckpointHeading");
+  const grid = document.getElementById("frontlineCheckpointGrid");
+  if (!heading || !grid) return;
+
+  const stage = getFrontlineStageIndex(fl);
+  const active = !fl.established && stage <= 3;
+  heading.hidden = !active;
+  grid.hidden = !active;
+  if (!active) return;
+
+  const secured = getFrontlineCheckpointCount(fl);
+  const countEl = document.getElementById("frontlineCheckpointCount");
+  if (countEl) countEl.textContent = `${secured} / 3 secured`;
+
+  for (let i = 0; i < 3; i++) {
+    const btn = document.getElementById(`frontlineCheckpoint${i}`);
+    const costEl = document.getElementById(`frontlineCheckpointStatus${i}`);
+    if (!btn || !costEl) continue;
+    const cost = getFrontlineCheckpointCost(stage, i);
+    const isSecured = i < secured;
+    const isNext = i === secured;
+    btn.classList.toggle("secured", isSecured);
+    btn.classList.toggle("next", isNext);
+    btn.disabled = !isNext || state.wood < cost.biomass || state.stone < cost.minerals;
+    btn.firstChild.textContent = `${FRONTLINE_CHECKPOINT_LABELS[i] || `Checkpoint ${i + 1}`}${isSecured ? ' ✓' : ''}`;
+    costEl.textContent = isSecured
+      ? "Secured"
+      : `${cost.biomass} Biomass + ${cost.minerals} Minerals`;
+    btn.title = isSecured
+      ? "Already secured"
+      : isNext
+        ? "Next checkpoint"
+        : "Secure earlier checkpoints first";
   }
 }
 
@@ -464,10 +609,11 @@ function establishFrontlineCivilization() {
   const fl = state.frontline;
   if (!fl || fl.established) return;
   const count = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
-  if (fl.stage !== 3 || count < 50) return;
+  if (fl.stage !== 3 || count < 50 || getFrontlineCheckpointCount(fl) < 3) return;
   fl.established = true;
   state.establishedPlanets = Math.max(0, Math.floor(Number(state.establishedPlanets) || 0)) + 1;
   fl.stage = 4;
+  fl.checkpoint = 3;
   fl.progress = 0;
   fl.deployed = false;
   state.fighting = false;
@@ -1262,8 +1408,11 @@ function render() {
   const pName = PLANETS[state.planetIndex] || `Deep Sector ${state.planetIndex + 1}`;
   renderSolarSystem();
   document.getElementById("planetName").textContent = pName;
+  const frontlinerTotal = Array.isArray(state.frontliners)
+    ? state.frontliners.length
+    : (Number(state.fighters) || 0);
   document.getElementById("baseSummary").textContent =
-    `• Bases: ${state.bases} | Gatherers: ${state.gatherers.length}/${maxGatherers()}`;
+    `• Bases: ${state.bases} | Gatherers: ${state.gatherers.length}/${maxGatherers()} | Front Liners: ${frontlinerTotal}`;
 
   const badge = document.getElementById("statusBadge");
   const established = !!(state.frontline && state.frontline.established);
@@ -1375,6 +1524,13 @@ function render() {
   } else {
     document.getElementById("fighterCostText").textContent = `${fighterCost} Minerals • ${getFrontlinerBuildDuration()}s build`;
   }
+  const frontlinerTrainStatus = document.getElementById("frontlinerTrainStatus");
+  if (frontlinerTrainStatus) {
+    const build = state.frontlinerBuild;
+    frontlinerTrainStatus.textContent = build && build.active
+      ? `Training • ${formatDuration(Math.max(0, (Number(build.duration) || 0) - (Number(build.elapsed) || 0)))}`
+      : `${frontlinerTotal} ready`;
+  }
 
   const autoFrontlinerToggleBtn = document.getElementById("toggleAutoFrontlinerBtn");
   if (autoFrontlinerToggleBtn) {
@@ -1484,8 +1640,9 @@ function render() {
     : "All nine planets are unlocked";
 
   // Front Line terraforming tab
-  const fl = state.frontline || { stage: 0, progress: 0, established: false, deployed: false };
+  const fl = state.frontline || { stage: 0, progress: 0, established: false, deployed: false, checkpoint: 0 };
   const stageDef = getFrontlineStageDef();
+  const securedCheckpoints = getFrontlineCheckpointCount(fl);
   const stageImage = document.getElementById("frontlineStageImage");
   if (stageImage) {
     const desired = stageDef.image;
@@ -1494,8 +1651,11 @@ function render() {
   }
   const stageText = document.getElementById("frontlineStageText");
   if (stageText) {
-    stageText.textContent = fl.established ? "Civilization established" : `Stage: ${stageDef.label}`;
+    stageText.textContent = fl.established
+      ? "Civilization established"
+      : `Stage: ${stageDef.label} • Checkpoints ${securedCheckpoints}/3`;
   }
+  renderFrontlineCheckpointControls(fl);
   const flBar = document.getElementById("frontlineProgressBar");
   const flText = document.getElementById("frontlineProgressText");
   const flCount = Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0);
@@ -1505,17 +1665,23 @@ function render() {
       flText.textContent = "Civilization established. Front Liners have joined the planet. Upgrades coming later.";
     } else if (fl.stage >= 3) {
       flBar.style.width = "100%";
-      flText.textContent = `Life seeded. Establish civilization requires 50 Front Liners (${flCount}/50 ready).`;
+      flText.textContent = `Life seeded. Secure all 3 checkpoints (${securedCheckpoints}/3) and gather 50 Front Liners (${flCount}/50) to establish.`;
     } else {
-      const target = stageDef.target || 1;
-      const pct = Math.max(0, Math.min(100, (fl.progress / target) * 100));
+      const target = Math.max(1, Number(stageDef.target) || 1);
+      const limit = getFrontlineProgressLimit(fl);
+      const shownTarget = Math.max(1, Math.min(target, limit));
+      const progress = Math.max(0, Number(fl.progress) || 0);
+      const pct = Math.max(0, Math.min(100, (progress / shownTarget) * 100));
       flBar.style.width = `${pct}%`;
       const rate = fl.deployed ? getFrontlineRate() : 0;
-      const remain = Math.max(0, target - fl.progress);
+      const remain = Math.max(0, shownTarget - progress);
       const eta = rate > 0 ? ` • ~${Math.ceil(remain / rate)}s` : "";
+      let gate = ` • Checkpoints ${securedCheckpoints}/3 secured`;
+      if (securedCheckpoints < 2 && progress >= shownTarget - 0.001) gate = ` • Checkpoint ${securedCheckpoints + 1} ready`;
+      else if (securedCheckpoints === 2 && progress >= target - 0.001) gate = " • Final checkpoint ready";
       if (!fl.deployed) flText.textContent = `Deploy Front Liners to work on ${stageDef.label.toLowerCase()}. (${flCount} available)`;
       else if (flCount <= 0) flText.textContent = `No Front Liners available. Build Front Liners to ${stageDef.label.toLowerCase()}.`;
-      else flText.textContent = `${stageDef.label}: ${Math.floor(fl.progress)}/${target} (${flCount} Front Liners deployed${eta})`;
+      else flText.textContent = `${stageDef.label}: ${Math.floor(progress)}/${shownTarget} (${flCount} Front Liners deployed${eta})${gate}`;
     }
   }
   const deployBtn = document.getElementById("frontlineDeployBtn");
@@ -1528,12 +1694,12 @@ function render() {
   }
   const establishBtn = document.getElementById("frontlineEstablishBtn");
   if (establishBtn) {
-    const canEstablish = !fl.established && fl.stage === 3 && flCount >= 50;
+    const canEstablish = !fl.established && fl.stage === 3 && flCount >= 50 && securedCheckpoints >= 3;
     establishBtn.disabled = !canEstablish;
     establishBtn.firstChild.textContent = fl.established ? "Established" : "Establish";
     document.getElementById("frontlineEstablishCost").textContent = fl.established
       ? "Civilization is established"
-      : `Requires 50 Front Liners (${flCount}/50)`;
+      : `Requires 50 Front Liners and 3 checkpoints (${flCount}/50 • ${securedCheckpoints}/3)`;
   }
 
   // Ark upgrades (persistent)
@@ -1557,11 +1723,11 @@ state.highestUnlockedPlanet = Math.max(
   Math.min(PLANETS.length - 1, Math.max(Number(state.highestUnlockedPlanet) || 0, Number(state.planetIndex) || 0))
 );
 state.planetStates = state.planetStates && typeof state.planetStates === 'object' ? state.planetStates : {};
-if (state.planetStates[state.planetIndex]) {
-  Object.assign(state, JSON.parse(JSON.stringify(state.planetStates[state.planetIndex])));
-} else {
-  captureCurrentPlanetState();
-}
+normalizeAllFrontlineCheckpoints(state);
+// The top-level state is authoritative for the active planet. An imported save can
+// contain a stale planetStates snapshot, so refresh that snapshot from the imported
+// values instead of overwriting the import with old planet-local data.
+captureCurrentPlanetState();
 arkPlanetIndex = state.planetIndex;
 if (!loadedExistingSave) {
   // Start with Ark landing crew (if upgraded) and enough biomass to build workers.

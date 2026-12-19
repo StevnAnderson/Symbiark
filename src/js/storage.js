@@ -4,6 +4,7 @@ const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v8" : "symbiark.save.v8";
 const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7"];
 
 let lastSavedAt = 0;
+let suppressSaves = false;
 
 function getDefaultState() {
   const defaults = window.SYMBIARK_DEFAULT_STATE;
@@ -30,6 +31,27 @@ function applyLoadedState(target, loaded) {
     delete target[key];
   });
   Object.assign(target, merged);
+}
+
+const FRONTLINE_PHASE_TARGETS = [1200, 1800, 2400];
+
+function inferFrontlineCheckpoint(frontline) {
+  if (!frontline || typeof frontline !== "object") return;
+  if (frontline.checkpoint !== undefined && frontline.checkpoint !== null) return;
+  const stage = Math.max(0, Math.min(3, Math.floor(Number(frontline.stage) || 0)));
+  const target = FRONTLINE_PHASE_TARGETS[stage] || 0;
+  const progress = Math.max(0, Number(frontline.progress) || 0);
+  frontline.checkpoint = stage <= 2 && target > 0
+    ? (progress >= target ? 3 : progress >= target * 2 / 3 ? 2 : progress >= target / 3 ? 1 : 0)
+    : 0;
+}
+
+function normalizeSaveFrontlineCheckpoints(state) {
+  if (!state || typeof state !== "object") return;
+  inferFrontlineCheckpoint(state.frontline);
+  Object.values(state.planetStates || {}).forEach(planet => {
+    if (planet && typeof planet === "object") inferFrontlineCheckpoint(planet.frontline);
+  });
 }
 
 function migrateSave(save) {
@@ -135,6 +157,10 @@ function migrateSave(save) {
     save.version = 8;
   }
 
+  // Checkpoints were added after v8 without changing the save version. Older saves
+  // have no field, so infer what was already earned before defaults are applied.
+  normalizeSaveFrontlineCheckpoints(save.state);
+
   return save;
 }
 
@@ -176,6 +202,7 @@ function compareSaveProgress(left, right) {
 }
 
 function saveGame() {
+  if (suppressSaves) return;
   try {
     if (typeof captureCurrentPlanetState === "function") captureCurrentPlanetState();
     const savedAt = Date.now();
@@ -295,6 +322,8 @@ function importSaveFile(input) {
       localStorage.setItem(SAVE_KEY, importedRaw);
       sessionStorage.setItem("symbiark.importNotice", "1");
 
+      // Prevent beforeunload/visibilitychange save handlers from overwriting the imported save.
+      suppressSaves = true;
       if (status) status.textContent = "Save loaded. Reloading...";
       console.log("[Symbiark] Save import applied, reloading.");
       window.location.reload();

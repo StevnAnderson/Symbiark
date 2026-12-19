@@ -13,7 +13,7 @@
     <div class="planet-bar">
       <div>
         <strong id="planetName">Planet I: Verdant Drift</strong>
-        <span class="sub" id="baseSummary">• Bases: 1 | Gatherers: 3/10</span>
+        <span class="sub" id="baseSummary">• Bases: 1 | Gatherers: 3/10 | Front Liners: 0</span>
       </div>
       <span class="badge" id="statusBadge">Contested</span>
     </div>
@@ -89,11 +89,11 @@
             Export Save
             <span class="btn-cost">Download a backup of your progress</span>
           </button>
-          <label class="save-import-label" for="saveImportFile">
+          <button type="button" class="save-import-label" id="saveImportBtn" onclick="var i=document.getElementById('saveImportFile'); if(i) i.click();">
             <span>Import Save</span>
             <span class="btn-cost">Choose a previously exported save</span>
-            <input id="saveImportFile" type="file" accept="application/json,.json,.txt" onchange="if(window.importSaveFile){window.importSaveFile(this)}" />
-          </label>
+          </button>
+          <input id="saveImportFile" type="file" accept="application/json,.json,.txt" style="display:none" onchange="(window.importSaveFile||function(){var s=document.getElementById('saveImportStatus'); if(s) s.textContent='Import handler not loaded. Hard refresh (Ctrl+F5).'; console.warn('[Symbiark] importSaveFile missing'); alert('Import handler not loaded. Hard refresh (Ctrl+F5).');})(this)" />
         </div>
         <div id="saveImportStatus" class="sub" role="status" aria-live="polite"></div>
       </div>
@@ -231,14 +231,6 @@
             Build Quarry
             <span class="btn-cost" id="quarryCostText">80 Biomass (Unlocks Minerals &amp; Front Line)</span>
           </button>
-          <button id="buildFighterBtn" onclick="buildFighter()" disabled>
-            + Front Line
-            <span class="btn-cost" id="fighterCostText">25 Minerals • +5 XP on build</span>
-          </button>
-          <button id="toggleAutoFrontlinerBtn" onclick="toggleAutoFrontliner()" disabled>
-            Auto: OFF
-            <span class="btn-cost" id="autoFrontlinerToggleText">Buy Auto-Frontliner to unlock</span>
-          </button>
         </div>
       </div>
 
@@ -283,6 +275,24 @@
           <div class="progress-bar" id="frontlineProgressBar" style="background:#4ade80; width:0%;"></div>
         </div>
         <div class="sub" style="margin-top: 4px;" id="frontlineProgressText">Deploy Front Liners to begin atmosphere creation.</div>
+        <div class="checkpoint-heading" id="frontlineCheckpointHeading">
+          <strong>Phase Checkpoints</strong>
+          <span class="sub" id="frontlineCheckpointCount">0 / 3 secured</span>
+        </div>
+        <div class="checkpoint-grid" id="frontlineCheckpointGrid">
+          <button id="frontlineCheckpoint0" onclick="buyFrontlineCheckpoint(0)">
+            Checkpoint 1
+            <span class="btn-cost" id="frontlineCheckpointStatus0">200 Biomass + 100 Minerals</span>
+          </button>
+          <button id="frontlineCheckpoint1" onclick="buyFrontlineCheckpoint(1)">
+            Checkpoint 2
+            <span class="btn-cost" id="frontlineCheckpointStatus1">400 Biomass + 200 Minerals</span>
+          </button>
+          <button id="frontlineCheckpoint2" onclick="buyFrontlineCheckpoint(2)">
+            Checkpoint 3
+            <span class="btn-cost" id="frontlineCheckpointStatus2">800 Biomass + 400 Minerals</span>
+          </button>
+        </div>
         <div class="btn-grid" style="margin-top: 10px;">
           <button id="frontlineDeployBtn" onclick="toggleFrontlineDeploy()">
             Deploy Front Liners: OFF
@@ -291,6 +301,23 @@
           <button id="frontlineEstablishBtn" onclick="establishFrontlineCivilization()" disabled>
             Establish
             <span class="btn-cost" id="frontlineEstablishCost">Requires 50 Front Liners</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Front Line Training</span>
+          <span class="sub" id="frontlinerTrainStatus">0 ready</span>
+        </div>
+        <div class="btn-grid">
+          <button id="buildFighterBtn" onclick="buildFighter()" disabled>
+            Train Front Liner
+            <span class="btn-cost" id="fighterCostText">25 Minerals • 20s build</span>
+          </button>
+          <button id="toggleAutoFrontlinerBtn" onclick="toggleAutoFrontliner()" disabled>
+            Auto: OFF
+            <span class="btn-cost" id="autoFrontlinerToggleText">Buy Auto-Frontliner to unlock</span>
           </button>
         </div>
       </div>

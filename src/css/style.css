@@ -154,9 +154,42 @@ button:disabled {
   margin-top: 3px;
   font-weight: 500;
 }
+[hidden] {
+  display: none !important;
+}
+.checkpoint-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.checkpoint-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.checkpoint-grid button {
+  padding: 8px 7px;
+  font-size: 12px;
+}
+.checkpoint-grid button.secured {
+  border-color: rgba(74, 222, 128, 0.65);
+  opacity: 0.8;
+}
+.checkpoint-grid button.next {
+  border-color: rgba(96, 165, 250, 0.8);
+  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.18);
+}
+.checkpoint-grid .btn-cost {
+  font-size: 10px;
+}
 .save-import-label {
   position: relative;
   display: block;
+  width: 100%;
   padding: 10px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -165,6 +198,7 @@ button:disabled {
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
 }
 .save-import-label:hover,
