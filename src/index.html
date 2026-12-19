@@ -251,6 +251,37 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="card-title">
+          <span>XP Skill Tree</span>
+          <span class="sub">This planet only</span>
+        </div>
+
+        <div class="skill-row">
+          <div>
+            <strong>Thruster Logistics</strong> <span class="sub">(Lv <span id="lvlLog">0</span>)</span><br />
+            <span class="sub">Reduces walk/return/turn-in times by 10% each.</span>
+          </div>
+          <button id="skillLogBtn" onclick="buySkill('logistics')">Upgrade (20 XP)</button>
+        </div>
+
+        <div class="skill-row">
+          <div>
+            <strong>Heavy Yield</strong> <span class="sub">(Lv <span id="lvlInd">0</span>)</span><br />
+            <span class="sub">+1 resource per gather trip &amp; -10% gather time.</span>
+          </div>
+          <button id="skillIndBtn" onclick="buySkill('industry')">Upgrade (25 XP)</button>
+        </div>
+
+        <div class="skill-row">
+          <div>
+            <strong>Shock Doctrine</strong> <span class="sub">(Lv <span id="lvlCom">0</span>)</span><br />
+            <span class="sub">+3 Front Line ATK &amp; +25% XP from combat/units.</span>
+          </div>
+          <button id="skillComBtn" onclick="buySkill('combat')">Upgrade (25 XP)</button>
+        </div>
+      </div>
+
     </section>
 
     <!-- FRONT LINE TAB -->
@@ -371,36 +402,8 @@
     <section class="tab-screen" id="tab-skills">
       <div class="card">
         <div class="card-title">
-          <span>XP Skill Tree</span>
-          <span class="sub">Persists across planets</span>
-        </div>
-
-        <div class="skill-row">
-          <div>
-            <strong>Thruster Logistics</strong> <span class="sub">(Lv <span id="lvlLog">0</span>)</span><br />
-            <span class="sub">Reduces walk/return/turn-in times by 10% each.</span>
-          </div>
-          <button id="skillLogBtn" onclick="buySkill('logistics')">Upgrade (20 XP)</button>
-        </div>
-
-        <div class="skill-row">
-          <div>
-            <strong>Heavy Yield</strong> <span class="sub">(Lv <span id="lvlInd">0</span>)</span><br />
-            <span class="sub">+1 resource per gather trip &amp; -10% gather time.</span>
-          </div>
-          <button id="skillIndBtn" onclick="buySkill('industry')">Upgrade (25 XP)</button>
-        </div>
-
-        <div class="skill-row">
-          <div>
-            <strong>Shock Doctrine</strong> <span class="sub">(Lv <span id="lvlCom">0</span>)</span><br />
-            <span class="sub">+3 Front Line ATK &amp; +25% XP from combat/units.</span>
-          </div>
-          <button id="skillComBtn" onclick="buySkill('combat')">Upgrade (25 XP)</button>
-        </div>
-
-        <div class="card-title" style="margin-top: 12px;">
           <span>Planetary Automation &amp; Prestige</span>
+          <span class="sub">Per planet</span>
         </div>
         <div class="btn-grid">
           <button id="autoGathererBtn" onclick="buyAutoGatherer()">

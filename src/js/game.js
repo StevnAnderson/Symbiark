@@ -87,6 +87,18 @@ const state = {
 
 window.SYMBIARK_DEFAULT_STATE = JSON.parse(JSON.stringify(state));
 
+const DEFAULT_PLANET_SKILLS = { logistics: 0, industry: 0, combat: 0 };
+
+function clonePlanetSkills(skills) {
+  return { ...DEFAULT_PLANET_SKILLS, ...(skills || {}) };
+}
+
+function getSkillsForPlanet(planetIndex) {
+  const idx = Math.max(0, Math.floor(Number(planetIndex) || 0));
+  if (idx === state.planetIndex) return state.skills;
+  return clonePlanetSkills(state.planetStates?.[idx]?.skills);
+}
+
 function log(msg) {
   const box = document.getElementById("logBox");
   const line = document.createElement("div");
@@ -148,7 +160,7 @@ const PLANET_STATE_KEYS = [
   'quarryBuilt', 'quarryCost', 'splitStone', 'fighters', 'frontliners', 'frontlinerBuild',
   'frontlinerBuildSpeedLevel', 'fighting', 'conquered', 'enemyMaxHp', 'enemyHp', 'enemyDps',
   'autoGathererOwned', 'autoGatherer', 'autoFrontlinerOwned', 'autoFrontliner', 'research',
-  'researchTarget', 'frontline', 'gatherers'
+  'researchTarget', 'frontline', 'gatherers', 'skills'
 ];
 
 function captureCurrentPlanetState() {
@@ -172,6 +184,7 @@ function createPlanetState(index) {
     enemyDps: Math.round(3 * Math.pow(1.4, index)),
     autoGathererOwned: false, autoGatherer: false, autoFrontlinerOwned: false, autoFrontliner: false,
     research: 0, researchTarget: 3 + index,
+    skills: { ...DEFAULT_PLANET_SKILLS },
     frontline: { stage: 0, progress: 0, established: false, deployed: false, checkpoint: 0 },
     gatherers: Array.from({ length: startingWorkers }, () => createGatherer('wood'))
   };
@@ -232,9 +245,10 @@ function createGatherer(resourceType = "wood") {
   };
 }
 
-function getStepDurations() {
-  const moveMult = Math.pow(0.9, state.skills.logistics);
-  const gatherMult = Math.pow(0.9, state.skills.industry);
+function getStepDurationsForSkills(skills) {
+  const s = clonePlanetSkills(skills);
+  const moveMult = Math.pow(0.9, s.logistics);
+  const gatherMult = Math.pow(0.9, s.industry);
   return [
     Math.max(0.6, BASE_STEPS[0] * moveMult),
     Math.max(0.6, BASE_STEPS[1] * gatherMult),
@@ -243,12 +257,17 @@ function getStepDurations() {
   ];
 }
 
+function getStepDurations() {
+  return getStepDurationsForSkills(state.skills);
+}
+
 function getCarryAmount() {
   return 1 + state.skills.industry + Math.floor(state.planetIndex * 0.5);
 }
 
 function getCarryAmountForPlanet(planetIndex) {
-  return 1 + state.skills.industry + Math.floor((Number(planetIndex) || 0) * 0.5);
+  const skills = getSkillsForPlanet(planetIndex);
+  return 1 + skills.industry + Math.floor((Number(planetIndex) || 0) * 0.5);
 }
 
 function getWorkerBuildDurationForPlanet(planet) {
@@ -269,8 +288,9 @@ function getFighterCostForPlanet(planet) {
 function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
   if (!planet || typeof planet !== 'object') return;
   const offline = Boolean(options.offline);
-  const durations = getStepDurations();
-  const carry = getCarryAmountForPlanet(planetIndex);
+  planet.skills = clonePlanetSkills(planet.skills);
+  const durations = getStepDurationsForSkills(planet.skills);
+  const carry = 1 + planet.skills.industry + Math.floor((Number(planetIndex) || 0) * 0.5);
   planet.gatherers = Array.isArray(planet.gatherers) ? planet.gatherers : [];
   planet.frontliners = Array.isArray(planet.frontliners) ? planet.frontliners : [];
   planet.workerBuild = planet.workerBuild || { active: false, elapsed: 0, duration: 20, type: 'wood' };
@@ -544,6 +564,14 @@ function normalizeAllFrontlineCheckpoints(target) {
   if (target.frontline) normalizeFrontlineCheckpoints(target.frontline);
   Object.values(target.planetStates || {}).forEach(planet => {
     if (planet && typeof planet === 'object' && planet.frontline) normalizeFrontlineCheckpoints(planet.frontline);
+  });
+}
+
+function normalizePlanetSkills(target) {
+  if (!target || typeof target !== 'object') return;
+  target.skills = clonePlanetSkills(target.skills);
+  Object.values(target.planetStates || {}).forEach(planet => {
+    if (planet && typeof planet === 'object') planet.skills = clonePlanetSkills(planet.skills);
   });
 }
 
@@ -976,8 +1004,9 @@ function buySkill(branch) {
   if (state.xp < cost) return;
   state.xp -= cost;
   state.skills[branch] += 1;
-  log(`Upgraded ${branch} skill to Lv ${state.skills[branch]}.`);
+  log(`Upgraded ${branch} skill on this planet to Lv ${state.skills[branch]}.`);
   render();
+  saveGame();
 }
 
 function buyAutoGatherer() {
@@ -1723,6 +1752,7 @@ state.highestUnlockedPlanet = Math.max(
   Math.min(PLANETS.length - 1, Math.max(Number(state.highestUnlockedPlanet) || 0, Number(state.planetIndex) || 0))
 );
 state.planetStates = state.planetStates && typeof state.planetStates === 'object' ? state.planetStates : {};
+normalizePlanetSkills(state);
 normalizeAllFrontlineCheckpoints(state);
 // The top-level state is authoritative for the active planet. An imported save can
 // contain a stale planetStates snapshot, so refresh that snapshot from the imported

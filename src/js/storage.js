@@ -1,7 +1,7 @@
-const SAVE_VERSION = 8;
+const SAVE_VERSION = 9;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v8" : "symbiark.save.v8";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v9" : "symbiark.save.v9";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8"];
 
 let lastSavedAt = 0;
 let suppressSaves = false;
@@ -157,6 +157,31 @@ function migrateSave(save) {
     save.version = 8;
   }
 
+  // v8 -> v9: XP skills are now purchased separately on each planet. Old saves had
+  // one global skill set, so copy it to every visited planet to preserve progress.
+  if (save.version < 9) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    const globalSkills = {
+      logistics: Math.max(0, Math.floor(Number(save.state.skills?.logistics) || 0)),
+      industry: Math.max(0, Math.floor(Number(save.state.skills?.industry) || 0)),
+      combat: Math.max(0, Math.floor(Number(save.state.skills?.combat) || 0))
+    };
+    if (!save.state.planetStates || typeof save.state.planetStates !== "object") {
+      save.state.planetStates = {};
+    }
+    const planetIndex = Math.max(0, Math.floor(Number(save.state.planetIndex) || 0));
+    if (!save.state.planetStates[planetIndex] || typeof save.state.planetStates[planetIndex] !== "object") {
+      save.state.planetStates[planetIndex] = {};
+    }
+    Object.values(save.state.planetStates).forEach(planet => {
+      if (planet && typeof planet === "object" && !planet.skills) {
+        planet.skills = { ...globalSkills };
+      }
+    });
+    save.state.skills = { ...globalSkills };
+    save.version = 9;
+  }
+
   // Checkpoints were added after v8 without changing the save version. Older saves
   // have no field, so infer what was already earned before defaults are applied.
   normalizeSaveFrontlineCheckpoints(save.state);
@@ -177,8 +202,10 @@ function getSaveProgressRank(save) {
   const establishedInStates = localStates.filter(planet => planet.frontline?.established).length;
   const stageProgress = localStates.reduce((sum, planet) => sum + Math.max(0, Number(planet.frontline?.stage) || 0), 0);
   const researchProgress = localStates.reduce((sum, planet) => sum + Math.max(0, Number(planet.research) || 0), 0);
+  const skillProgress = localStates.reduce((sum, planet) =>
+    sum + Object.values(planet.skills || {}).reduce((levelSum, level) => levelSum + (Number(level) || 0), 0), 0);
   const upgrades = Object.values(saved.prosperityUpgrades || {}).reduce((sum, level) => sum + (Number(level) || 0), 0)
-    + Object.values(saved.skills || {}).reduce((sum, level) => sum + (Number(level) || 0), 0)
+    + skillProgress
     + (Number(saved.arkUpgrades?.startingWorkers) || 0);
   return [
     Math.max(planetIndex, Math.floor(Number(saved.highestUnlockedPlanet) || 0)),
