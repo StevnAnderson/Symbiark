@@ -19,6 +19,10 @@ const OFFLINE_CAP_SECONDS = 8 * 60 * 60;
 const MIN_OFFLINE_SECONDS = 5;
 const OFFLINE_STEP_SECONDS = 1;
 
+// Sprite cap: players can keep building Front Liners (counts/progress/combat still
+// use every unit), but only this many graphics are drawn on each scene.
+const MAX_FRONTLINER_GRAPHICS = 100;
+
 const state = {
   planetIndex: 0,
   highestUnlockedPlanet: 0,
@@ -1596,13 +1600,14 @@ function renderScene(stepDurs) {
     el.title = `Gatherer #${i + 1} (${resourceName}) - ${STEP_NAMES[g.step]}`;
   });
 
-  // Front Line units
+  // Front Line units (graphics capped; the underlying count is unchanged)
+  const visibleFrontliners = Math.min(state.frontliners.length, MAX_FRONTLINER_GRAPHICS);
   const flLayer = document.getElementById("frontlinerLayer");
   if (flLayer) {
-    if (flLayer.childElementCount !== state.frontliners.length) {
-      flLayer.innerHTML = state.frontliners.map((_, i) => `<div class="frontliner" id="frontliner-${i}"></div>`).join("");
+    if (flLayer.childElementCount !== visibleFrontliners) {
+      flLayer.innerHTML = state.frontliners.slice(0, visibleFrontliners).map((_, i) => `<div class="frontliner" id="frontliner-${i}"></div>`).join("");
     }
-    state.frontliners.forEach((f, i) => {
+    state.frontliners.slice(0, visibleFrontliners).forEach((f, i) => {
       const el = document.getElementById(`frontliner-${i}`);
       if (!el) return;
       const marchingOut = f.phase === 'march_out' || f.phase === 'offscreen';
@@ -1616,10 +1621,10 @@ function renderScene(stepDurs) {
 
   const flUnitLayer = document.getElementById("frontlineUnitLayer");
   if (flUnitLayer) {
-    if (flUnitLayer.childElementCount !== state.frontliners.length) {
-      flUnitLayer.innerHTML = state.frontliners.map((_, i) => `<div class="frontliner fl-unit" id="fl-unit-${i}"></div>`).join("");
+    if (flUnitLayer.childElementCount !== visibleFrontliners) {
+      flUnitLayer.innerHTML = state.frontliners.slice(0, visibleFrontliners).map((_, i) => `<div class="frontliner fl-unit" id="fl-unit-${i}"></div>`).join("");
     }
-    state.frontliners.forEach((f, i) => {
+    state.frontliners.slice(0, visibleFrontliners).forEach((f, i) => {
       const el = document.getElementById(`fl-unit-${i}`);
       if (!el) return;
       const onFrontLine = f.phase === 'frontline';
