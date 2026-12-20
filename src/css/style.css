@@ -147,6 +147,14 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.reset-game-btn {
+  width: 100%;
+  background: #991b1b;
+  border-color: #ef4444;
+  color: #fff;
+  text-align: center;
+}
+
 .btn-cost {
   display: block;
   font-size: 11px;

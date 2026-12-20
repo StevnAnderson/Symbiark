@@ -282,33 +282,43 @@ function cycleTab(dir) {
 }
 
 function installSwipeTabNavigation() {
-  const container = document.querySelector('main.container');
-  if (!container || container.dataset.swipeTabs === '1') return;
-  container.dataset.swipeTabs = '1';
+  if (document.documentElement.dataset.swipeTabs === '1') return;
+  document.documentElement.dataset.swipeTabs = '1';
   let startX = 0;
   let startY = 0;
-  let tracking = false;
+  let touchId = null;
 
-  container.addEventListener('touchstart', (e) => {
-    if (!e.changedTouches || e.changedTouches.length !== 1) return;
-    const t = e.changedTouches[0];
+  document.addEventListener('touchstart', (e) => {
+    touchId = null;
+    if (e.touches.length !== 1) return;
+    // Preserve horizontal interaction with sliders and editable fields.
+    if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    const t = e.touches[0];
     startX = t.clientX;
     startY = t.clientY;
-    tracking = true;
+    touchId = t.identifier;
   }, { passive: true });
 
-  container.addEventListener('touchend', (e) => {
-    if (!tracking || !e.changedTouches || e.changedTouches.length !== 1) return;
-    tracking = false;
-    const t = e.changedTouches[0];
+  document.addEventListener('touchmove', (e) => {
+    if (touchId === null) return;
+    const t = Array.from(e.touches).find(touch => touch.identifier === touchId);
+    if (!t) return;
+    const dx = t.clientX - startX;
+    const dy = t.clientY - startY;
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2 && e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  document.addEventListener('touchend', (e) => {
+    if (touchId === null) return;
+    const t = Array.from(e.changedTouches).find(touch => touch.identifier === touchId);
+    if (!t) return;
+    touchId = null;
     const dx = t.clientX - startX;
     const dy = t.clientY - startY;
     if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-    // Ignore swipes that start over horizontally interactive controls.
-    const target = e.target;
-    if (target && target.closest && target.closest('input[type="range"], .ark-nav-arrow, .scene-nav-arrow, .solar-system-map')) return;
     cycleTab(dx < 0 ? 1 : -1);
   }, { passive: true });
+  document.addEventListener('touchcancel', () => { touchId = null; }, { passive: true });
 }
 
 const ARK_PLANETS = [

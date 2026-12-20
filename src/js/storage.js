@@ -404,6 +404,7 @@ window.exportSaveFile = exportSaveFile;
 window.resetSave = resetSave;
 
 function resetSave() {
+  suppressSaves = true;
   lastSavedAt = 0;
   try {
     localStorage.removeItem(SAVE_KEY);
@@ -411,6 +412,13 @@ function resetSave() {
   } catch (err) {
     console.warn("[Symbiark] Reset failed:", err);
   }
+}
+
+function confirmResetGame() {
+  const confirmation = window.prompt("Please type the word 'Confirm' to reset your game");
+  if (confirmation !== "Confirm") return;
+  resetSave();
+  window.location.reload();
 }
 
 window.addEventListener("beforeunload", saveGame);
