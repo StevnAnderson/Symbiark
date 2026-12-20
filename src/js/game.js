@@ -88,7 +88,13 @@ const state = {
     deployed: false,
     checkpoint: 0 // 0-3 checkpoints purchased in the current phase
   },
-  gatherers: []
+  gatherers: [],
+  // Base tap boost (doubles gatherer speed for a short burst)
+  baseBoostSeconds: 0,
+  // Manual miners spawned by tapping resource nodes (separate from auto gatherers)
+  manualMiners: [],
+  manualMinerCarryLevel: 0,
+  manualMinerSpeedLevel: 0
 };
 
 window.SYMBIARK_DEFAULT_STATE = JSON.parse(JSON.stringify(state));
@@ -250,6 +256,8 @@ function log(msg) {
   }
 }
 
+const TAB_ORDER = ['ark', 'solar-system', 'planet', 'frontline', 'support', 'log'];
+
 function switchTab(tabName) {
   if (tabName === "planet") activateArkSelectedPlanet();
   else captureCurrentPlanetState();
@@ -259,6 +267,48 @@ function switchTab(tabName) {
   document.querySelectorAll(".tab-btn").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
+}
+
+function getActiveTabName() {
+  const active = document.querySelector('.tab-screen.active');
+  return active ? active.id.replace('tab-', '') : TAB_ORDER[0];
+}
+
+function cycleTab(dir) {
+  const current = getActiveTabName();
+  const idx = Math.max(0, TAB_ORDER.indexOf(current));
+  const next = (idx + (dir > 0 ? 1 : -1) + TAB_ORDER.length) % TAB_ORDER.length;
+  switchTab(TAB_ORDER[next]);
+}
+
+function installSwipeTabNavigation() {
+  const container = document.querySelector('main.container');
+  if (!container || container.dataset.swipeTabs === '1') return;
+  container.dataset.swipeTabs = '1';
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+
+  container.addEventListener('touchstart', (e) => {
+    if (!e.changedTouches || e.changedTouches.length !== 1) return;
+    const t = e.changedTouches[0];
+    startX = t.clientX;
+    startY = t.clientY;
+    tracking = true;
+  }, { passive: true });
+
+  container.addEventListener('touchend', (e) => {
+    if (!tracking || !e.changedTouches || e.changedTouches.length !== 1) return;
+    tracking = false;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - startX;
+    const dy = t.clientY - startY;
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    // Ignore swipes that start over horizontally interactive controls.
+    const target = e.target;
+    if (target && target.closest && target.closest('input[type="range"], .ark-nav-arrow, .scene-nav-arrow, .solar-system-map')) return;
+    cycleTab(dx < 0 ? 1 : -1);
+  }, { passive: true });
 }
 
 const ARK_PLANETS = [
@@ -301,7 +351,8 @@ const PLANET_STATE_KEYS = [
   'quarryBuilt', 'quarryCost', 'splitStone', 'fighters', 'frontliners', 'frontlinerBuild',
   'frontlinerBuildSpeedLevel', 'fighting', 'conquered', 'enemyMaxHp', 'enemyHp', 'enemyDps',
   'autoGathererOwned', 'autoGatherer', 'autoFrontlinerOwned', 'autoFrontliner', 'research',
-  'researchTarget', 'linkGateBuilt', 'frontline', 'gatherers', 'skills'
+  'researchTarget', 'linkGateBuilt', 'frontline', 'gatherers', 'skills',
+  'manualMiners', 'manualMinerCarryLevel', 'manualMinerSpeedLevel', 'baseBoostSeconds'
 ];
 
 function captureCurrentPlanetState() {
@@ -329,7 +380,11 @@ function createPlanetState(index) {
     linkGateBuilt: false,
     skills: { ...DEFAULT_PLANET_SKILLS },
     frontline: { stage: 0, progress: 0, established: false, deployed: false, checkpoint: 0 },
-    gatherers: Array.from({ length: startingWorkers }, () => createGatherer('wood'))
+    gatherers: Array.from({ length: startingWorkers }, () => createGatherer('wood')),
+    manualMiners: [],
+    manualMinerCarryLevel: 0,
+    manualMinerSpeedLevel: 0,
+    baseBoostSeconds: 0
   };
 }
 
@@ -338,8 +393,9 @@ function activatePlanet(index) {
   if (target === state.planetIndex) return;
   captureCurrentPlanetState();
   const saved = state.planetStates?.[target];
-  const progress = saved ? JSON.parse(JSON.stringify(saved)) : createPlanetState(target);
+  const progress = saved ? { ...createPlanetState(target), ...JSON.parse(JSON.stringify(saved)) } : createPlanetState(target);
   Object.assign(state, progress, { planetIndex: target });
+  if (!Array.isArray(state.manualMiners)) state.manualMiners = [];
   state.planetStates[target] = JSON.parse(JSON.stringify(progress));
   normalizePlanetSkills(state);
   normalizeAllFrontlineCheckpoints(state);
@@ -392,20 +448,96 @@ function createGatherer(resourceType = "wood") {
   };
 }
 
-function getStepDurationsForSkills(skills) {
+function getBaseBoostMultiplier() {
+  return (Number(state.baseBoostSeconds) || 0) > 0 ? 0.5 : 1;
+}
+
+function getStepDurationsForSkills(skills, boostMult = 1) {
   const s = clonePlanetSkills(skills);
-  const moveMult = Math.pow(0.9, s.logistics);
-  const gatherMult = Math.pow(0.9, s.industry);
+  const moveMult = Math.pow(0.9, s.logistics) * boostMult;
+  const gatherMult = Math.pow(0.9, s.industry) * boostMult;
   return [
-    Math.max(0.6, BASE_STEPS[0] * moveMult),
-    Math.max(0.6, BASE_STEPS[1] * gatherMult),
-    Math.max(0.6, BASE_STEPS[2] * moveMult),
+    Math.max(0.25, BASE_STEPS[0] * moveMult),
+    Math.max(0.25, BASE_STEPS[1] * gatherMult),
+    Math.max(0.25, BASE_STEPS[2] * moveMult),
     Math.max(0, BASE_STEPS[3] * moveMult)
   ];
 }
 
 function getStepDurations() {
-  return getStepDurationsForSkills(state.skills);
+  return getStepDurationsForSkills(state.skills, getBaseBoostMultiplier());
+}
+
+function activateBaseBoost() {
+  state.baseBoostSeconds = 5;
+  render();
+}
+
+function getManualMinerCarry() {
+  return 5 + Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0));
+}
+
+function getManualMinerSpeedMult() {
+  const level = Math.max(0, Math.floor(Number(state.manualMinerSpeedLevel) || 0));
+  return Math.pow(0.9, level);
+}
+
+function getManualMinerStepDurations() {
+  // Manual miners are a quick tap bonus: faster than default gatherers.
+  const mult = getManualMinerSpeedMult();
+  return [1.2 * mult, 1.2 * mult, 1.2 * mult, 0];
+}
+
+function getManualMinerCarryUpgradeCost() {
+  const level = Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0));
+  return { wood: 150 + level * 150, stone: 75 + level * 75 };
+}
+
+function getManualMinerSpeedUpgradeCost() {
+  const level = Math.max(0, Math.floor(Number(state.manualMinerSpeedLevel) || 0));
+  return { wood: 200 + level * 175, stone: 100 + level * 90 };
+}
+
+function canTapMine(resource) {
+  if (resource === 'stone' && !state.quarryBuilt) return false;
+  return true;
+}
+
+function hasActiveManualMiner(resource) {
+  return Array.isArray(state.manualMiners) && state.manualMiners.some(miner => miner && miner.resource === resource);
+}
+
+function spawnManualMiner(resource) {
+  const type = resource === 'stone' ? 'stone' : 'wood';
+  if (!canTapMine(type)) return;
+  if (!Array.isArray(state.manualMiners)) state.manualMiners = [];
+  // Limit to one active manual miner per resource node.
+  if (hasActiveManualMiner(type)) return;
+  state.manualMiners.push({
+    resource: type,
+    step: 0,
+    elapsed: 0,
+    spriteVariant: Math.random() < 0.5 ? 'female' : 'male'
+  });
+  render();
+}
+
+function upgradeManualMinerCarry() {
+  const cost = getManualMinerCarryUpgradeCost();
+  if (!spendResources(cost.wood, cost.stone)) return;
+  state.manualMinerCarryLevel = Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0)) + 1;
+  log(`Manual miner carry upgraded. Each tap miner now carries ${getManualMinerCarry()}.`);
+  render();
+  saveGame();
+}
+
+function upgradeManualMinerSpeed() {
+  const cost = getManualMinerSpeedUpgradeCost();
+  if (!spendResources(cost.wood, cost.stone)) return;
+  state.manualMinerSpeedLevel = Math.max(0, Math.floor(Number(state.manualMinerSpeedLevel) || 0)) + 1;
+  log(`Manual miner speed upgraded.`);
+  render();
+  saveGame();
 }
 
 function getCarryAmount() {
@@ -437,6 +569,8 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
   const offline = Boolean(options.offline);
   planet.skills = clonePlanetSkills(planet.skills);
   const durations = getStepDurationsForSkills(planet.skills);
+  const boostSeconds = Math.min(dt, Math.max(0, Number(planet.baseBoostSeconds) || 0));
+  planet.baseBoostSeconds = Math.max(0, (Number(planet.baseBoostSeconds) || 0) - dt);
   const carry = 1 + planet.skills.industry + Math.floor((Number(planetIndex) || 0) * 0.5);
   planet.gatherers = Array.isArray(planet.gatherers) ? planet.gatherers : [];
   planet.frontliners = Array.isArray(planet.frontliners) ? planet.frontliners : [];
@@ -445,7 +579,7 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
   planet.frontline = planet.frontline || { stage: 0, progress: 0, established: false, deployed: false, checkpoint: 0 };
 
   for (const g of planet.gatherers) {
-    g.elapsed = (Number(g.elapsed) || 0) + dt;
+    g.elapsed = (Number(g.elapsed) || 0) + dt + boostSeconds;
     let safety = 0;
     while (safety < 8) {
       const stepDur = durations[g.step] || 0;
@@ -690,7 +824,9 @@ function buyFrontlineCheckpoint(index) {
   const cost = getFrontlineCheckpointCost(stage, next);
   if (!spendResources(cost.biomass, cost.minerals)) return;
   fl.checkpoint = next + 1;
-  log(`${FRONTLINE_CHECKPOINT_LABELS[next]} secured for ${stageDefLabel(stage)} (${fl.checkpoint}/3 checkpoints).`);
+  const xpReward = 25 + stage * 25 + next * 10;
+  gainXp(xpReward);
+  log(`${FRONTLINE_CHECKPOINT_LABELS[next]} secured for ${stageDefLabel(stage)} (${fl.checkpoint}/3 checkpoints). +${xpReward} XP.`);
   if (stage <= 2 && getFrontlineCheckpointCount(fl) >= 3) {
     addFrontlineProgress(fl, 0, Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0), false);
   }
@@ -877,6 +1013,7 @@ function syncFightersCount() {
 
 function updateFrontliners(dt) {
   const speed = 18; // percent per second
+  const base = { x: 50, y: 68 };
   const fl = state.frontline || { deployed: false, established: false };
   const frontlineMode = !!fl.deployed || !!fl.established;
   state.frontliners.forEach((f, i) => {
@@ -930,7 +1067,7 @@ function updateFrontliners(dt) {
       }
       f.x = f.flx;
       f.y = f.fly;
-      if (!frontlineMode) f.phase = 'march_in';
+      if (!frontlineMode) f.phase = 'return_base';
       return;
     }
 
@@ -946,9 +1083,28 @@ function updateFrontliners(dt) {
         f.y += (dy / dist) * step;
       }
     } else if (f.phase === 'ready') {
-      // small idle movement near the base
-      f.x = f.targetX + Math.sin(f.bob * 2 + i) * 0.3;
-      f.y = f.targetY + Math.sin(f.bob * 3 + i) * 0.2;
+      // When not deployed, return to base and go inside.
+      if (!fl.deployed && !state.fighting) {
+        f.phase = 'return_base';
+      } else {
+        f.phase = 'march_out';
+      }
+    } else if (f.phase === 'return_base') {
+      const dx = base.x - f.x;
+      const dy = base.y - f.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 1.2) {
+        f.phase = 'home';
+        f.x = base.x;
+        f.y = base.y;
+      } else {
+        const step = Math.min(dist, speed * dt);
+        f.x += (dx / dist) * step;
+        f.y += (dy / dist) * step;
+      }
+    } else if (f.phase === 'home') {
+      f.x = base.x;
+      f.y = base.y;
       if (fl.deployed || state.fighting) f.phase = 'march_out';
     } else if (f.phase === 'march_out') {
       const exitX = 108;
@@ -1166,13 +1322,31 @@ function buyFrontlinerBuildSpeed() {
   saveGame();
 }
 
+function deployFrontline() {
+  const fl = state.frontline;
+  if (!fl) return;
+  if (!fl.deployed) {
+    fl.deployed = true;
+    state.frontliners.forEach(f => {
+      if (f.phase === 'ready' || f.phase === 'march_in' || f.phase === 'return_base' || f.phase === 'home') {
+        f.phase = 'march_out';
+      }
+    });
+  } else {
+    fl.deployed = false;
+    // Returning to base is handled by updateFrontliners() (they walk in then disappear).
+  }
+  render();
+}
+
 function toggleCombat() {
   if (!state.quarryBuilt || state.conquered) return;
   state.fighting = !state.fighting;
   if (state.fighting) {
-    state.frontliners.forEach(f => { if (f.phase === 'ready' || f.phase === 'march_in') f.phase = 'march_out'; });
+    state.frontliners.forEach(f => { if (f.phase === 'ready' || f.phase === 'march_in' || f.phase === 'return_base' || f.phase === 'home') f.phase = 'march_out'; });
   } else {
-    state.frontliners.forEach(f => { if (f.phase === 'offscreen' || f.phase === 'march_out') { f.phase = 'march_in'; } });
+    // When disengaging, let units return to base and go inside.
+    state.frontliners.forEach(f => { if (f.phase === 'offscreen' || f.phase === 'march_out' || f.phase === 'frontline') { f.phase = (state.frontline && state.frontline.deployed) ? 'frontline' : 'return_base'; } });
   }
   log(state.fighting ? "Engaged planetary resistance!" : "Pulled back from combat.");
   render();
@@ -1294,6 +1468,15 @@ function installLocalSpeedControls() {
   });
 }
 
+function installSceneTapControls() {
+  const base = document.getElementById('baseStructure');
+  if (base) base.style.cursor = 'pointer';
+  const wood = document.getElementById('nodeWood');
+  if (wood) wood.style.cursor = 'pointer';
+  const stone = document.getElementById('nodeStone');
+  if (stone) stone.style.cursor = state.quarryBuilt ? 'pointer' : 'default';
+}
+
 function tickBackgroundPlanets(dt) {
   if (!state.planetStates || typeof state.planetStates !== 'object') return;
   for (const [key, planet] of Object.entries(state.planetStates)) {
@@ -1304,10 +1487,47 @@ function tickBackgroundPlanets(dt) {
   syncLinkedPlanetResources();
 }
 
+function tickManualMiners(dt, offline = false) {
+  if (!Array.isArray(state.manualMiners) || state.manualMiners.length === 0) return;
+  const durations = getManualMinerStepDurations();
+  const carry = getManualMinerCarry();
+  const base = { x: 50, y: 68 };
+  const survivors = [];
+  for (const m of state.manualMiners) {
+    if (!m || typeof m !== 'object') continue;
+    if (m.resource === 'stone' && !state.quarryBuilt) { m.resource = 'wood'; }
+    m.step = Math.max(0, Math.min(3, Math.floor(Number(m.step) || 0)));
+    m.elapsed = (Number(m.elapsed) || 0) + dt;
+    let safety = 0;
+    let done = false;
+    while (safety < 8 && !done) {
+      const stepDur = durations[m.step] || 0;
+      if (stepDur > 0 && m.elapsed < stepDur) break;
+      if (stepDur > 0) m.elapsed -= stepDur;
+      else m.elapsed = 0;
+      if (m.step === 3) {
+        if (m.resource === 'stone' && state.quarryBuilt) addResource('stone', carry);
+        else addResource('wood', carry);
+        done = true; // one trip then disappears
+      } else {
+        m.step += 1;
+      }
+      safety++;
+      if (!done && (durations[m.step] || 0) > 0) break;
+    }
+    if (!done) survivors.push(m);
+  }
+  state.manualMiners = survivors;
+}
+
 function tick(dt, options = {}) {
   const offline = Boolean(options.offline);
   const wallDt = Number.isFinite(options.wallDt) ? options.wallDt : dt;
   const emit = offline ? () => {} : log;
+  if (state.baseBoostSeconds > 0) {
+    state.baseBoostSeconds = Math.max(0, (Number(state.baseBoostSeconds) || 0) - dt);
+  }
+  tickManualMiners(dt, offline);
   const durations = getStepDurations();
   const carry = getCarryAmount();
 
@@ -1516,6 +1736,21 @@ function renderScene(stepDurs) {
   const stoneNode = document.getElementById("nodeStone");
   if (!layer) return;
 
+  const boostIndicator = document.getElementById('baseBoostIndicator');
+  if (boostIndicator) boostIndicator.hidden = !(Number(state.baseBoostSeconds) > 0);
+
+  const woodNodeElement = document.getElementById('nodeWood');
+  if (woodNodeElement) {
+    const busy = hasActiveManualMiner('wood');
+    woodNodeElement.setAttribute('aria-disabled', String(busy));
+    woodNodeElement.title = busy ? 'Biomass miner is already on a trip' : 'Tap to send a manual miner';
+  }
+  if (stoneNode) {
+    const busy = hasActiveManualMiner('stone');
+    stoneNode.setAttribute('aria-disabled', String(!state.quarryBuilt || busy));
+    stoneNode.title = !state.quarryBuilt ? 'Requires Quarry' : busy ? 'Mineral miner is already on a trip' : 'Tap to send a manual miner';
+  }
+
   const buildWrap = document.getElementById("workerBuildWrap");
   const buildBar = document.getElementById("workerBuildBar");
   if (buildWrap && buildBar) {
@@ -1600,6 +1835,34 @@ function renderScene(stepDurs) {
     el.title = `Gatherer #${i + 1} (${resourceName}) - ${STEP_NAMES[g.step]}`;
   });
 
+  // Manual miners (tap-spawned, one trip, use front liner graphic)
+  const manualLayer = document.getElementById('manualMinerLayer');
+  if (manualLayer) {
+    const miners = Array.isArray(state.manualMiners) ? state.manualMiners : [];
+    if (manualLayer.childElementCount !== miners.length) {
+      manualLayer.innerHTML = miners.map((_, i) => `<div class="frontliner manual-miner" id="manual-miner-${i}"></div>`).join('');
+    }
+    const manualDurs = getManualMinerStepDurations();
+    miners.forEach((m, i) => {
+      const el = document.getElementById(`manual-miner-${i}`);
+      if (!el) return;
+      const target = m.resource === 'stone' ? stoneNodePos : woodNode;
+      const dur = manualDurs[m.step] || 1;
+      const p = Math.min(1, Math.max(0, (Number(m.elapsed) || 0) / dur));
+      let x = base.x, y = base.y, facingLeft = false;
+      if (m.step === 0) { x = base.x + (target.x - base.x) * p; y = base.y + (target.y - base.y) * p; facingLeft = target.x < base.x; }
+      else if (m.step === 1) { x = target.x; y = target.y + Math.abs(Math.sin((m.elapsed || 0) * 8 + i)) * -1.2; facingLeft = target.x < base.x; }
+      else if (m.step === 2) { x = target.x + (base.x - target.x) * p; y = target.y + (base.y - target.y) * p; facingLeft = base.x > target.x; }
+      else { x = base.x; y = base.y - 2; }
+      const variant = m.spriteVariant === 'male' ? ' variant-male' : ' variant-female';
+      el.className = `frontliner manual-miner${variant}${facingLeft ? ' walking-left' : ''}`;
+      el.style.left = `${x}%`;
+      el.style.top = `${y}%`;
+      el.style.opacity = '1';
+      el.title = `Manual miner (${m.resource === 'stone' ? 'minerals' : 'biomass'})`;
+    });
+  }
+
   // Front Line units (graphics capped; the underlying count is unchanged)
   const visibleFrontliners = Math.min(state.frontliners.length, MAX_FRONTLINER_GRAPHICS);
   const flLayer = document.getElementById("frontlinerLayer");
@@ -1610,11 +1873,11 @@ function renderScene(stepDurs) {
     state.frontliners.slice(0, visibleFrontliners).forEach((f, i) => {
       const el = document.getElementById(`frontliner-${i}`);
       if (!el) return;
-      const marchingOut = f.phase === 'march_out' || f.phase === 'offscreen';
+      const marchingOut = f.phase === 'march_out' || f.phase === 'offscreen' || f.phase === 'return_base';
       el.className = `frontliner${f.spriteVariant === 'male' ? ' variant-male' : ' variant-female'}${marchingOut ? ' marching-out' : ''}`;
       el.style.left = `${f.x}%`;
       el.style.top = `${f.y}%`;
-      el.style.opacity = (f.phase === 'offscreen' || f.phase === 'frontline') ? '0' : '1';
+      el.style.opacity = (f.phase === 'offscreen' || f.phase === 'frontline' || f.phase === 'home') ? '0' : '1';
       el.title = `Front Line #${i + 1} (${f.phase.replace('_', ' ')})`;
     });
   }
@@ -1662,6 +1925,11 @@ function render() {
   document.getElementById("stoneVal").textContent = Math.floor(getResourceAmount('stone'));
   document.getElementById("xpVal").textContent = Math.floor(state.xp);
   document.getElementById("tributeVal").textContent = Math.floor(state.tribute);
+  const prosperityBox = document.getElementById('prosperityResBox');
+  if (prosperityBox) {
+    const showProsperity = (Number(state.tribute) || 0) > 0 || (Number(state.establishedPlanets) || 0) > 0;
+    prosperityBox.hidden = !showProsperity;
+  }
 
   const stepDurs = getStepDurations();
   const durs = stepDurs.map(d => d.toFixed(1) + "s");
@@ -1710,6 +1978,19 @@ function render() {
     document.getElementById("frontlinerSpeedCost").textContent = maxed
       ? `Maxed • Front line build time ${getFrontlinerBuildDuration()}s`
       : `${flSpeedCost.wood} Biomass + ${flSpeedCost.stone} Minerals • -15% build time (Lv ${state.frontlinerBuildSpeedLevel || 0}, now ${getFrontlinerBuildDuration()}s)`;
+  }
+
+  const manualCarryCost = getManualMinerCarryUpgradeCost();
+  const manualCarryBtn = document.getElementById('manualCarryBtn');
+  if (manualCarryBtn) {
+    manualCarryBtn.disabled = getResourceAmount('wood') < manualCarryCost.wood || getResourceAmount('stone') < manualCarryCost.stone;
+    manualCarryBtn.innerHTML = `Manual Miner Pouches<span class="btn-cost" id="manualCarryCost">${manualCarryCost.wood} Biomass + ${manualCarryCost.stone} Minerals • +1 carry (now ${getManualMinerCarry()})</span>`;
+  }
+  const manualSpeedCost = getManualMinerSpeedUpgradeCost();
+  const manualSpeedBtn = document.getElementById('manualSpeedBtn');
+  if (manualSpeedBtn) {
+    manualSpeedBtn.disabled = getResourceAmount('wood') < manualSpeedCost.wood || getResourceAmount('stone') < manualSpeedCost.stone;
+    manualSpeedBtn.innerHTML = `Manual Miner Boots<span class="btn-cost" id="manualSpeedCost">${manualSpeedCost.wood} Biomass + ${manualSpeedCost.stone} Minerals • -10% trip time (Lv ${state.manualMinerSpeedLevel || 0})</span>`;
   }
 
   const cannotQuarryYet = !state.quarryBuilt && !hasActiveGatherer();
@@ -2010,6 +2291,8 @@ captureCurrentPlanetState();
 render();
 renderArkPlanet();
 installLocalSpeedControls();
+installSwipeTabNavigation();
+installSceneTapControls();
 saveGame();
 
 let lastTime = Date.now();

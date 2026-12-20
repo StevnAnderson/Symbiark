@@ -30,7 +30,7 @@
         <div class="res-label">XP</div>
         <div class="res-val c-xp" id="xpVal">0</div>
       </div>
-      <div class="res-box">
+      <div class="res-box" id="prosperityResBox" hidden>
         <div class="res-label">Prosperity</div>
         <div class="res-val c-tribute" id="tributeVal">0</div>
       </div>
@@ -160,14 +160,14 @@
           <div class="scene-ground"></div>
 
           <!-- Nodes -->
-          <div class="node node-wood" id="nodeWood">
+          <div class="node node-wood" id="nodeWood" role="button" tabindex="0" title="Tap to send a manual miner" onclick="spawnManualMiner('wood')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();spawnManualMiner('wood');}">
             <div class="node-icon bushes">
               <span class="bush b1"></span><span class="bush b2"></span><span class="bush b3"></span>
             </div>
             <div class="node-label">Biomass</div>
           </div>
 
-          <div class="node node-stone" id="nodeStone">
+          <div class="node node-stone" id="nodeStone" role="button" tabindex="0" title="Tap to send a manual miner (requires Quarry)" onclick="spawnManualMiner('stone')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();spawnManualMiner('stone');}">
             <div class="node-label">Minerals</div>
             <img src="assets/quarry.png" alt="Quarry" class="quarry-image" id="quarryImage" />
             <div class="node-icon minerals">
@@ -181,7 +181,9 @@
             id="baseStructure"
             role="button"
             tabindex="0"
-            title="Base"
+            title="Tap for +100% gather speed (5s)"
+            onclick="activateBaseBoost()"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();activateBaseBoost();}"
           >
             <div class="build-bar-wrap" id="workerBuildWrap">
               <div class="build-bar" id="workerBuildBar"></div>
@@ -191,17 +193,20 @@
             </div>
             <img src="assets/base.png" alt="Base" class="base-image" />
             <div class="base-label">Base</div>
+            <span class="base-boost-indicator" id="baseBoostIndicator" hidden aria-label="Gatherer speed doubled">X2</span>
           </div>
 
           <!-- Workers injected by JS -->
           <div id="workerLayer"></div>
+          <!-- Manual miners (tap-spawned) injected by JS -->
+          <div id="manualMinerLayer"></div>
           <!-- Front Line units injected by JS -->
           <div id="frontlinerLayer"></div>
         </div>
         <div class="scene-legend">
           <span><span class="dot wood"></span>Biomass gatherer</span>
           <span><span class="dot stone"></span>Mineral gatherer</span>
-          <span class="sub" id="sceneHint">Workers walk, gather, return, and deposit automatically.</span>
+          <span class="sub" id="sceneHint">Tap the base to double gather speed for 5s. Tap a resource to send a manual miner.</span>
         </div>
         <div class="assign-control">
           <div class="assign-header">
@@ -268,6 +273,14 @@
           <button id="frontlinerSpeedBtn" onclick="buyFrontlinerBuildSpeed()">
             Front Line Drills
             <span class="btn-cost" id="frontlinerSpeedCost">80 Biomass + 40 Minerals • -15% front line build time</span>
+          </button>
+          <button id="manualCarryBtn" onclick="upgradeManualMinerCarry()">
+            Manual Miner Pouches
+            <span class="btn-cost" id="manualCarryCost">150 Biomass + 75 Minerals • +1 carry (now 5)</span>
+          </button>
+          <button id="manualSpeedBtn" onclick="upgradeManualMinerSpeed()">
+            Manual Miner Boots
+            <span class="btn-cost" id="manualSpeedCost">200 Biomass + 100 Minerals • -10% trip time</span>
           </button>
         </div>
       </div>
