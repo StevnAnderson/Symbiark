@@ -1,7 +1,7 @@
-const SAVE_VERSION = 9;
+const SAVE_VERSION = 10;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v9" : "symbiark.save.v9";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v10" : "symbiark.save.v10";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9"];
 
 let lastSavedAt = 0;
 let suppressSaves = false;
@@ -22,6 +22,7 @@ function applyLoadedState(target, loaded) {
     skills: { ...defaults.skills, ...(loaded.skills || {}) },
     arkUpgrades: { ...(defaults.arkUpgrades || {}), ...(loaded.arkUpgrades || {}) },
     prosperityUpgrades: { ...(defaults.prosperityUpgrades || {}), ...(loaded.prosperityUpgrades || {}) },
+    linkNetwork: { ...(defaults.linkNetwork || { wood: 0, stone: 0 }), ...(loaded.linkNetwork || {}) },
     frontline: { ...(defaults.frontline || { stage: 0, progress: 0, established: false }), ...(loaded.frontline || {}) },
     gatherers: Array.isArray(loaded.gatherers) ? loaded.gatherers : defaults.gatherers,
     frontliners: Array.isArray(loaded.frontliners) ? loaded.frontliners : defaults.frontliners
@@ -180,6 +181,24 @@ function migrateSave(save) {
     });
     save.state.skills = { ...globalSkills };
     save.version = 9;
+  }
+
+  // v9 -> v10: Link Gate and shared link network.
+  if (save.version < 10) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    if (typeof save.state.linkGateBuilt !== "boolean") save.state.linkGateBuilt = false;
+    if (!save.state.linkNetwork || typeof save.state.linkNetwork !== "object") {
+      save.state.linkNetwork = { wood: 0, stone: 0 };
+    }
+    save.state.linkNetwork.wood = Math.max(0, Number(save.state.linkNetwork.wood) || 0);
+    save.state.linkNetwork.stone = Math.max(0, Number(save.state.linkNetwork.stone) || 0);
+    if (!save.state.planetStates || typeof save.state.planetStates !== "object") save.state.planetStates = {};
+    Object.values(save.state.planetStates).forEach(planet => {
+      if (planet && typeof planet === "object" && typeof planet.linkGateBuilt !== "boolean") {
+        planet.linkGateBuilt = false;
+      }
+    });
+    save.version = 10;
   }
 
   // Checkpoints were added after v8 without changing the save version. Older saves

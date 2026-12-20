@@ -57,9 +57,6 @@
           <button class="ark-hotspot hotspot-combat" onclick="switchTab('log')" aria-label="Open Log tab">
             <span class="ark-hotspot-label">Log</span>
           </button>
-          <button class="ark-hotspot hotspot-planet" onclick="switchTab('skills')" aria-label="Open Skills tab">
-            <span class="ark-hotspot-label">Skills</span>
-          </button>
           <button class="ark-hotspot hotspot-base" onclick="switchTab('support')" aria-label="Open Support Me tab">
             <span class="ark-hotspot-label">Support Me!</span>
           </button>
@@ -77,6 +74,23 @@
             <span class="btn-cost" id="arkWorkerStartCost">5 Prosperity • +1 starting worker (0/5)</span>
           </button>
         </div>
+      </div>
+
+      <div class="card" id="arkTravel">
+        <div class="card-title">
+          <span>Star Charts &amp; Launch</span>
+          <span class="sub">Prepare the next destination</span>
+        </div>
+        <div class="btn-grid">
+          <button id="researchBtn" onclick="buyResearch()">
+            Research Star Chart
+            <span class="btn-cost" id="researchCost">2 Prosperity • Progress: 0 / 3</span>
+          </button>
+        </div>
+        <button class="prestige-btn" id="prestigeBtn" onclick="launchNewPlanet()" disabled>
+          Launch to Next Planet
+          <span class="btn-cost" id="prestigeHint">Requires 3 Star Chart Research</span>
+        </button>
       </div>
 
       <div class="card" id="saveTransfer">
@@ -223,6 +237,10 @@
             Auto: OFF
             <span class="btn-cost" id="autoGathererToggleText">Buy Auto-Gatherer to unlock</span>
           </button>
+          <button id="autoGathererBtn" onclick="buyAutoGatherer()">
+            Auto-Gatherer
+            <span class="btn-cost" id="autoGathererCost">1 Prosperity (Buys when affordable)</span>
+          </button>
           <button id="buyBaseBtn" onclick="buyBase()">
             + Mining Base
             <span class="btn-cost" id="baseCostText">300 Biomass (+10 cap)</span>
@@ -346,6 +364,10 @@
             Train Front Liner
             <span class="btn-cost" id="fighterCostText">25 Minerals • 20s build</span>
           </button>
+          <button id="autoFrontlinerBtn" onclick="buyAutoFrontliner()">
+            Auto-Frontliner
+            <span class="btn-cost" id="autoFrontlinerCost">2 Prosperity (Auto-builds front line)</span>
+          </button>
           <button id="toggleAutoFrontlinerBtn" onclick="toggleAutoFrontliner()" disabled>
             Auto: OFF
             <span class="btn-cost" id="autoFrontlinerToggleText">Buy Auto-Frontliner to unlock</span>
@@ -369,10 +391,10 @@
         </div>
       </div>
 
-      <div class="card" id="prosperityUpgradesCard">
+      <div class="card" id="prosperityUpgradesCard" hidden>
         <div class="card-title">
           <span>Prosperity Upgrades</span>
-          <span class="sub" id="prosperityUpgradeAvailability">Establish a planet to unlock</span>
+          <span class="sub" id="prosperityUpgradeAvailability">Establish this planet to unlock</span>
         </div>
         <div class="skill-row">
           <div>
@@ -395,35 +417,13 @@
           </div>
           <button id="frontlinerInflationUpgradeBtn" onclick="buyProsperityUpgrade('frontlinerInflation')">Upgrade</button>
         </div>
-      </div>
-    </section>
-
-    <!-- SKILLS TAB -->
-    <section class="tab-screen" id="tab-skills">
-      <div class="card">
-        <div class="card-title">
-          <span>Planetary Automation &amp; Prestige</span>
-          <span class="sub">Per planet</span>
+        <div class="skill-row">
+          <div>
+            <strong>Link Gate</strong> <span class="sub" id="linkGateStatus">(Not built)</span><br />
+            <span class="sub">Links this planet's Biomass and Minerals with every other planet that has a Link Gate. Build on multiple planets to combine their economies.</span>
+          </div>
+          <button id="buildLinkGateBtn" onclick="buildLinkGate()">Build Link Gate</button>
         </div>
-        <div class="btn-grid">
-          <button id="autoGathererBtn" onclick="buyAutoGatherer()">
-            Auto-Gatherer
-            <span class="btn-cost" id="autoGathererCost">1 Prosperity (Buys when affordable)</span>
-          </button>
-          <button id="autoFrontlinerBtn" onclick="buyAutoFrontliner()">
-            Auto-Frontliner
-            <span class="btn-cost" id="autoFrontlinerCost">2 Prosperity (Auto-builds front line)</span>
-          </button>
-          <button id="researchBtn" onclick="buyResearch()">
-            Research Star Chart
-            <span class="btn-cost" id="researchCost">2 Prosperity • Progress: 0 / 3</span>
-          </button>
-        </div>
-
-        <button class="prestige-btn" id="prestigeBtn" onclick="launchNewPlanet()" disabled>
-          Launch to Next Planet (Prestige)
-          <span class="btn-cost" id="prestigeHint">Requires 3 Star Chart Research</span>
-        </button>
       </div>
     </section>
 
@@ -469,9 +469,6 @@
 
     <button class="tab-btn" data-tab="frontline" onclick="switchTab('frontline')">
       <span class="tab-icon">&#x2694;</span><span class="tab-label">Front Line</span>
-    </button>
-    <button class="tab-btn" data-tab="skills" onclick="switchTab('skills')">
-      <span class="tab-icon">&#x26A1;</span><span class="tab-label">Skills</span>
     </button>
     <button class="tab-btn" data-tab="support" onclick="switchTab('support')">
       <span class="tab-icon">&#x1F496;</span><span class="tab-label">Support</span>

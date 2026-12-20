@@ -29,6 +29,7 @@ const state = {
   tribute: 0,
   establishedPlanets: 0,
   prosperityProductionTimer: 0, // seconds toward the next empire-wide colony payout
+  linkNetwork: { wood: 0, stone: 0 },
   prosperityUpgrades: {
     production: 0,
     gathererInflation: 0,
@@ -70,6 +71,7 @@ const state = {
   autoFrontliner: false,
   research: 0,
   researchTarget: 3,
+  linkGateBuilt: false,
   skills: {
     logistics: 0,
     industry: 0,
@@ -91,6 +93,141 @@ const DEFAULT_PLANET_SKILLS = { logistics: 0, industry: 0, combat: 0 };
 
 function clonePlanetSkills(skills) {
   return { ...DEFAULT_PLANET_SKILLS, ...(skills || {}) };
+}
+
+function normalizeLinkNetwork(target) {
+  if (!target || typeof target !== 'object') return { wood: 0, stone: 0 };
+  const raw = target.linkNetwork && typeof target.linkNetwork === 'object' ? target.linkNetwork : {};
+  const network = {
+    wood: Math.max(0, Number(raw.wood) || 0),
+    stone: Math.max(0, Number(raw.stone) || 0)
+  };
+  target.linkNetwork = network;
+  return network;
+}
+
+function isPlanetLinked(planet) {
+  return !!(planet && planet.linkGateBuilt);
+}
+
+function getActiveLinkNetwork() {
+  return isPlanetLinked(state) ? normalizeLinkNetwork(state) : null;
+}
+
+function getLinkedPlanetIds() {
+  const ids = [];
+  if (isPlanetLinked(state)) ids.push(state.planetIndex);
+  const planets = state.planetStates && typeof state.planetStates === 'object' ? state.planetStates : {};
+  Object.entries(planets).forEach(([key, planet]) => {
+    const idx = Number(key);
+    if (!Number.isInteger(idx) || idx === state.planetIndex) return;
+    if (isPlanetLinked(planet)) ids.push(idx);
+  });
+  return ids;
+}
+
+function syncLinkedPlanetResources() {
+  const network = normalizeLinkNetwork(state);
+  const planets = state.planetStates && typeof state.planetStates === 'object' ? state.planetStates : {};
+  if (isPlanetLinked(state)) {
+    state.wood = network.wood;
+    state.stone = network.stone;
+  }
+  Object.entries(planets).forEach(([key, planet]) => {
+    if (!planet || typeof planet !== 'object') return;
+    if (isPlanetLinked(planet)) {
+      planet.wood = network.wood;
+      planet.stone = network.stone;
+    }
+  });
+}
+
+function addResource(type, amount) {
+  const value = Math.max(0, Number(amount) || 0);
+  if (value <= 0) return;
+  const key = type === 'stone' ? 'stone' : 'wood';
+  const network = getActiveLinkNetwork();
+  if (network) {
+    network[key] = Math.max(0, (Number(network[key]) || 0) + value);
+    syncLinkedPlanetResources();
+  } else {
+    state[key] = Math.max(0, (Number(state[key]) || 0) + value);
+  }
+}
+
+function spendResources(costWood, costStone) {
+  const woodCost = Math.max(0, Math.floor(Number(costWood) || 0));
+  const stoneCost = Math.max(0, Math.floor(Number(costStone) || 0));
+  const network = getActiveLinkNetwork();
+  const wood = network ? (Number(network.wood) || 0) : (Number(state.wood) || 0);
+  const stone = network ? (Number(network.stone) || 0) : (Number(state.stone) || 0);
+  if (wood < woodCost || stone < stoneCost) return false;
+  if (network) {
+    network.wood = wood - woodCost;
+    network.stone = stone - stoneCost;
+    syncLinkedPlanetResources();
+  } else {
+    state.wood = wood - woodCost;
+    state.stone = stone - stoneCost;
+  }
+  return true;
+}
+
+function getResourceAmount(type) {
+  const key = type === 'stone' ? 'stone' : 'wood';
+  const network = getActiveLinkNetwork();
+  if (network) return Math.max(0, Math.floor(Number(network[key]) || 0));
+  return Math.max(0, Math.floor(Number(state[key]) || 0));
+}
+
+function addResourceToPlanetState(planet, type, amount) {
+  const value = Math.max(0, Number(amount) || 0);
+  if (value <= 0 || !planet || typeof planet !== 'object') return;
+  const key = type === 'stone' ? 'stone' : 'wood';
+  if (planet.linkGateBuilt) {
+    const network = normalizeLinkNetwork(state);
+    network[key] = Math.max(0, (Number(network[key]) || 0) + value);
+    planet.wood = network.wood;
+    planet.stone = network.stone;
+    if (isPlanetLinked(state)) {
+      state.wood = network.wood;
+      state.stone = network.stone;
+    }
+  } else {
+    planet[key] = Math.max(0, (Number(planet[key]) || 0) + value);
+  }
+}
+
+function getPlanetResourceAmount(planet, type) {
+  const key = type === 'stone' ? 'stone' : 'wood';
+  if (planet && planet.linkGateBuilt) {
+    const network = normalizeLinkNetwork(state);
+    return Math.max(0, Number(network[key]) || 0);
+  }
+  return Math.max(0, Number(planet?.[key]) || 0);
+}
+
+function spendPlanetResource(planet, type, amount) {
+  const cost = Math.max(0, Number(amount) || 0);
+  if (cost <= 0) return true;
+  const key = type === 'stone' ? 'stone' : 'wood';
+  if (planet && planet.linkGateBuilt) {
+    const network = normalizeLinkNetwork(state);
+    const available = Math.max(0, Number(network[key]) || 0);
+    if (available < cost) return false;
+    network[key] = available - cost;
+    planet.wood = network.wood;
+    planet.stone = network.stone;
+    if (isPlanetLinked(state)) {
+      state.wood = network.wood;
+      state.stone = network.stone;
+    }
+    return true;
+  }
+  const available = Math.max(0, Number(planet?.[key]) || 0);
+  if (available < cost) return false;
+  planet[key] = available - cost;
+  return true;
 }
 
 function getSkillsForPlanet(planetIndex) {
@@ -160,12 +297,13 @@ const PLANET_STATE_KEYS = [
   'quarryBuilt', 'quarryCost', 'splitStone', 'fighters', 'frontliners', 'frontlinerBuild',
   'frontlinerBuildSpeedLevel', 'fighting', 'conquered', 'enemyMaxHp', 'enemyHp', 'enemyDps',
   'autoGathererOwned', 'autoGatherer', 'autoFrontlinerOwned', 'autoFrontliner', 'research',
-  'researchTarget', 'frontline', 'gatherers', 'skills'
+  'researchTarget', 'linkGateBuilt', 'frontline', 'gatherers', 'skills'
 ];
 
 function captureCurrentPlanetState() {
   if (!state || !Number.isInteger(state.planetIndex)) return;
   if (!state.planetStates || typeof state.planetStates !== 'object') state.planetStates = {};
+  syncLinkedPlanetResources();
   const snapshot = {};
   PLANET_STATE_KEYS.forEach(key => { snapshot[key] = JSON.parse(JSON.stringify(state[key])); });
   state.planetStates[state.planetIndex] = snapshot;
@@ -184,6 +322,7 @@ function createPlanetState(index) {
     enemyDps: Math.round(3 * Math.pow(1.4, index)),
     autoGathererOwned: false, autoGatherer: false, autoFrontlinerOwned: false, autoFrontliner: false,
     research: 0, researchTarget: 3 + index,
+    linkGateBuilt: false,
     skills: { ...DEFAULT_PLANET_SKILLS },
     frontline: { stage: 0, progress: 0, established: false, deployed: false, checkpoint: 0 },
     gatherers: Array.from({ length: startingWorkers }, () => createGatherer('wood'))
@@ -198,6 +337,10 @@ function activatePlanet(index) {
   const progress = saved ? JSON.parse(JSON.stringify(saved)) : createPlanetState(target);
   Object.assign(state, progress, { planetIndex: target });
   state.planetStates[target] = JSON.parse(JSON.stringify(progress));
+  normalizePlanetSkills(state);
+  normalizeAllFrontlineCheckpoints(state);
+  normalizeLinkNetwork(state);
+  syncLinkedPlanetResources();
   combatAccum = 0;
   arkPlanetIndex = target;
   renderArkPlanet();
@@ -306,8 +449,8 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
       if (stepDur > 0) g.elapsed -= stepDur;
       else g.elapsed = 0;
       if (g.step === 3) {
-        if (g.resource === 'stone' && planet.quarryBuilt) planet.stone = (Number(planet.stone) || 0) + carry;
-        else planet.wood = (Number(planet.wood) || 0) + carry;
+        if (g.resource === 'stone' && planet.quarryBuilt) addResourceToPlanetState(planet, 'stone', carry);
+        else addResourceToPlanetState(planet, 'wood', carry);
         g.step = 0;
       } else {
         g.step = ((Number(g.step) || 0) + 1) % 4;
@@ -327,8 +470,8 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
       gainXp(2);
     }
   }
-  if (planet.autoGatherer && !planet.workerBuild.active && (Number(planet.wood) || 0) >= (Number(planet.gathererCost) || 30) && planet.gatherers.length < maxG) {
-    planet.wood -= (Number(planet.gathererCost) || 30);
+  if (planet.autoGatherer && !planet.workerBuild.active && getPlanetResourceAmount(planet, 'wood') >= (Number(planet.gathererCost) || 30) && planet.gatherers.length < maxG) {
+    spendPlanetResource(planet, 'wood', Number(planet.gathererCost) || 30);
     const stone = planet.gatherers.filter(x => x.resource === 'stone').length;
     const woodCount = planet.gatherers.length - stone;
     const type = (planet.quarryBuilt && planet.splitStone && stone < woodCount) ? 'stone' : 'wood';
@@ -351,8 +494,8 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
       gainXp(5);
     }
   }
-  if (planet.autoFrontliner && !planet.frontlinerBuild.active && planet.quarryBuilt && (Number(planet.stone) || 0) >= fighterCost) {
-    planet.stone -= fighterCost;
+  if (planet.autoFrontliner && !planet.frontlinerBuild.active && planet.quarryBuilt && getPlanetResourceAmount(planet, 'stone') >= fighterCost) {
+    spendPlanetResource(planet, 'stone', fighterCost);
     planet.frontlinerBuild.active = true;
     planet.frontlinerBuild.elapsed = 0;
     planet.frontlinerBuild.duration = getFrontlinerBuildDurationForPlanet(planet);
@@ -378,6 +521,36 @@ const PROSPERITY_UPGRADE_DEFS = {
   frontlinerInflation: { name: 'Front Line Supply Contracts', biomass: 100, minerals: 50 }
 };
 
+function getLinkGateCost() {
+  return { biomass: 500000, minerals: 500000, prestige: 25, frontliners: 20 };
+}
+
+function canBuildLinkGate() {
+  const cost = getLinkGateCost();
+  return !!state.frontline?.established
+    && !state.linkGateBuilt
+    && state.tribute >= cost.prestige
+    && getDeployedFrontlinerCount() >= cost.frontliners
+    && getResourceAmount('wood') >= cost.biomass
+    && getResourceAmount('stone') >= cost.minerals;
+}
+
+function buildLinkGate() {
+  if (!canBuildLinkGate()) return;
+  const cost = getLinkGateCost();
+  if (!spendResources(cost.biomass, cost.minerals)) return;
+  state.tribute -= cost.prestige;
+  const network = normalizeLinkNetwork(state);
+  // Merge this planet's local resources into the shared network.
+  network.wood = Math.max(0, (Number(network.wood) || 0) + Math.max(0, Number(state.wood) || 0));
+  network.stone = Math.max(0, (Number(network.stone) || 0) + Math.max(0, Number(state.stone) || 0));
+  state.linkGateBuilt = true;
+  syncLinkedPlanetResources();
+  log(`Link Gate built on ${PLANETS[state.planetIndex] || 'this planet'}. Linked planets now share biomass and minerals.`);
+  render();
+  saveGame();
+}
+
 function getProsperityUpgradeLevel(key) {
   return Math.max(0, Math.floor(Number(state.prosperityUpgrades?.[key]) || 0));
 }
@@ -397,14 +570,13 @@ function getDeployedFrontlinerCount() {
 
 function buyProsperityUpgrade(key) {
   const def = PROSPERITY_UPGRADE_DEFS[key];
-  if (!def || state.establishedPlanets <= 0) return;
+  if (!def || !state.frontline?.established) return;
   const cost = getProsperityUpgradeCost(key);
-  if (getDeployedFrontlinerCount() < cost.frontliners || state.wood < cost.biomass || state.stone < cost.minerals) return;
-  state.wood -= cost.biomass;
-  state.stone -= cost.minerals;
+  if (getDeployedFrontlinerCount() < cost.frontliners || !spendResources(cost.biomass, cost.minerals)) return;
   state.prosperityUpgrades[key] = getProsperityUpgradeLevel(key) + 1;
   log(`${def.name} upgraded to Lv ${state.prosperityUpgrades[key]}.`);
   render();
+  saveGame();
 }
 
 const FRONTLINE_STAGES = [
@@ -512,10 +684,7 @@ function buyFrontlineCheckpoint(index) {
   if (Number(index) !== next || next >= 3) return;
 
   const cost = getFrontlineCheckpointCost(stage, next);
-  if (state.wood < cost.biomass || state.stone < cost.minerals) return;
-
-  state.wood -= cost.biomass;
-  state.stone -= cost.minerals;
+  if (!spendResources(cost.biomass, cost.minerals)) return;
   fl.checkpoint = next + 1;
   log(`${FRONTLINE_CHECKPOINT_LABELS[next]} secured for ${stageDefLabel(stage)} (${fl.checkpoint}/3 checkpoints).`);
   if (stage <= 2 && getFrontlineCheckpointCount(fl) >= 3) {
@@ -575,6 +744,16 @@ function normalizePlanetSkills(target) {
   });
 }
 
+function normalizeLinkState(target) {
+  if (!target || typeof target !== 'object') return;
+  target.linkNetwork = normalizeLinkNetwork(target);
+  target.linkGateBuilt = !!target.linkGateBuilt;
+  Object.values(target.planetStates || {}).forEach(planet => {
+    if (!planet || typeof planet !== 'object') return;
+    planet.linkGateBuilt = !!planet.linkGateBuilt;
+  });
+}
+
 function renderFrontlineCheckpointControls(fl) {
   const heading = document.getElementById("frontlineCheckpointHeading");
   const grid = document.getElementById("frontlineCheckpointGrid");
@@ -599,7 +778,7 @@ function renderFrontlineCheckpointControls(fl) {
     const isNext = i === secured;
     btn.classList.toggle("secured", isSecured);
     btn.classList.toggle("next", isNext);
-    btn.disabled = !isNext || state.wood < cost.biomass || state.stone < cost.minerals;
+    btn.disabled = !isNext || getResourceAmount('wood') < cost.biomass || getResourceAmount('stone') < cost.minerals;
     btn.firstChild.textContent = `${FRONTLINE_CHECKPOINT_LABELS[i] || `Checkpoint ${i + 1}`}${isSecured ? ' ✓' : ''}`;
     costEl.textContent = isSecured
       ? "Secured"
@@ -797,7 +976,7 @@ function updateFrontliners(dt) {
 }
 
 function canStartFrontlinerBuild() {
-  return !state.frontlinerBuild.active && state.quarryBuilt && state.stone >= getFighterCost();
+  return !state.frontlinerBuild.active && state.quarryBuilt && getResourceAmount('stone') >= getFighterCost();
 }
 
 function getXpMult() {
@@ -875,12 +1054,12 @@ function setStoneGatherers(count, silent = false) {
 }
 
 function canStartWorkerBuild() {
-  return !state.workerBuild.active && state.wood >= state.gathererCost && state.gatherers.length < maxGatherers();
+  return !state.workerBuild.active && getResourceAmount('wood') >= state.gathererCost && state.gatherers.length < maxGatherers();
 }
 
 function startWorkerBuild(auto = false, offline = false) {
   if (!canStartWorkerBuild()) return false;
-  state.wood -= state.gathererCost;
+  if (!spendResources(state.gathererCost, 0)) return false;
   const type = getNextGathererType();
   state.workerBuild.active = true;
   state.workerBuild.elapsed = 0;
@@ -901,21 +1080,19 @@ function buyGatherer() {
 }
 
 function buyBase() {
-  if (state.wood < state.baseCost) return;
-  state.wood -= state.baseCost;
+  if (!spendResources(state.baseCost, 0)) return;
   state.bases += 1;
   state.baseCost = Math.floor(state.baseCost * 1.8);
   gainXp(15);
   log(`Established Mining Base #${state.bases} (+10 gatherer capacity).`);
   render();
+  saveGame();
 }
 
 function buyWorkerBuildSpeed() {
   if ((state.workerBuildSpeedLevel || 0) >= 8) return;
   const cost = getWorkerBuildSpeedCost();
-  if (state.wood < cost.wood || state.stone < cost.stone) return;
-  state.wood -= cost.wood;
-  state.stone -= cost.stone;
+  if (!spendResources(cost.wood, cost.stone)) return;
   state.workerBuildSpeedLevel = (state.workerBuildSpeedLevel || 0) + 1;
   const newDuration = getWorkerBuildDuration();
   if (state.workerBuild.active && state.workerBuild.duration > 0) {
@@ -925,6 +1102,7 @@ function buyWorkerBuildSpeed() {
   state.workerBuild.duration = newDuration;
   log(`Worker assembly optimized (Lv ${state.workerBuildSpeedLevel}, ${getWorkerBuildDuration()}s).`);
   render();
+  saveGame();
 }
 
 function buyArkWorkerStart() {
@@ -939,18 +1117,21 @@ function buyArkWorkerStart() {
 }
 
 function buildQuarry() {
-  if (state.quarryBuilt || !hasActiveGatherer() || state.wood < state.quarryCost) return;
-  state.wood -= state.quarryCost;
+  if (state.quarryBuilt || !hasActiveGatherer() || getResourceAmount('wood') < state.quarryCost) return;
+  if (!spendResources(state.quarryCost, 0)) return;
   state.quarryBuilt = true;
+  state.splitStone = true;
   gainXp(10);
   log("Quarry online! Mineral extraction and Front Line production unlocked.");
   render();
+  saveGame();
 }
 
 function startFrontlinerBuild(auto = false, offline = false) {
   const cost = getFighterCost();
   if (!canStartFrontlinerBuild()) return false;
-  state.stone -= cost;
+  if (!spendResources(0, cost)) return false;
+  if (!state.frontlinerBuild) state.frontlinerBuild = { active: false, elapsed: 0, duration: 20 };
   state.frontlinerBuild.active = true;
   state.frontlinerBuild.elapsed = 0;
   state.frontlinerBuild.duration = getFrontlinerBuildDuration();
@@ -968,18 +1149,17 @@ function buildFighter() {
 function buyFrontlinerBuildSpeed() {
   if ((state.frontlinerBuildSpeedLevel || 0) >= 8) return;
   const cost = getFrontlinerBuildSpeedCost();
-  if (state.wood < cost.wood || state.stone < cost.stone) return;
-  state.wood -= cost.wood;
-  state.stone -= cost.stone;
+  if (!spendResources(cost.wood, cost.stone)) return;
   state.frontlinerBuildSpeedLevel = (state.frontlinerBuildSpeedLevel || 0) + 1;
   const newDuration = getFrontlinerBuildDuration();
   if (state.frontlinerBuild.active && state.frontlinerBuild.duration > 0) {
     const pct = Math.min(1, state.frontlinerBuild.elapsed / state.frontlinerBuild.duration);
     state.frontlinerBuild.elapsed = pct * newDuration;
   }
-  state.frontlinerBuild.duration = newDuration;
+  if (state.frontlinerBuild) state.frontlinerBuild.duration = newDuration;
   log(`Front Line drills improved (Lv ${state.frontlinerBuildSpeedLevel}, ${getFrontlinerBuildDuration()}s).`);
   render();
+  saveGame();
 }
 
 function toggleCombat() {
@@ -1010,13 +1190,13 @@ function buySkill(branch) {
 }
 
 function buyAutoGatherer() {
-  if (state.autoGathererOwned || state.frontline.stage < 1 || state.wood < 50000 || state.stone < 50000) return;
-  state.wood -= 50000;
-  state.stone -= 50000;
+  if (state.autoGathererOwned || state.frontline.stage < 1 || getResourceAmount('wood') < 50000 || getResourceAmount('stone') < 50000) return;
+  if (!spendResources(50000, 50000)) return;
   state.autoGathererOwned = true;
   state.autoGatherer = true;
   log("Unlocked this planet's Auto-Gatherer with 50,000 Biomass and 50,000 Minerals.");
   render();
+  saveGame();
 }
 
 function toggleAutoGatherer() {
@@ -1027,13 +1207,13 @@ function toggleAutoGatherer() {
 }
 
 function buyAutoFrontliner() {
-  if (state.autoFrontlinerOwned || state.frontline.stage < 2 || state.wood < 100000 || state.stone < 100000) return;
-  state.wood -= 100000;
-  state.stone -= 100000;
+  if (state.autoFrontlinerOwned || state.frontline.stage < 2 || getResourceAmount('wood') < 100000 || getResourceAmount('stone') < 100000) return;
+  if (!spendResources(100000, 100000)) return;
   state.autoFrontlinerOwned = true;
   state.autoFrontliner = true;
   log("Unlocked this planet's Auto-Frontliner with 100,000 Biomass and 100,000 Minerals.");
   render();
+  saveGame();
 }
 
 function toggleAutoFrontliner() {
@@ -1043,17 +1223,36 @@ function toggleAutoFrontliner() {
   render();
 }
 
+function getResearchCost() {
+  return 20 + state.research * 20 + state.planetIndex * 15;
+}
+
+function getLaunchCost() {
+  const n = Math.max(0, Math.floor(Number(state.planetIndex) || 0));
+  // Steep by design: later launches are much easier when several established planets are linked.
+  return {
+    prestige: 75 * (n + 1) * (n + 1),
+    biomass: 200000 * (n + 1) * (n + 1),
+    minerals: 200000 * (n + 1) * (n + 1)
+  };
+}
+
 function buyResearch() {
-  const cost = 2 + state.research;
+  const cost = getResearchCost();
   if (state.tribute < cost || state.research >= state.researchTarget) return;
   state.tribute -= cost;
   state.research += 1;
   log(`Star Chart research complete (${state.research}/${state.researchTarget}).`);
   render();
+  saveGame();
 }
 
 function launchNewPlanet() {
   if (state.research < state.researchTarget || state.planetIndex >= PLANETS.length - 1) return;
+  const cost = getLaunchCost();
+  if (state.tribute < cost.prestige || getResourceAmount('wood') < cost.biomass || getResourceAmount('stone') < cost.minerals) return;
+  if (!spendResources(cost.biomass, cost.minerals)) return;
+  state.tribute -= cost.prestige;
   const nextIndex = state.planetIndex + 1;
   const isNewPlanet = !state.planetStates?.[nextIndex];
   captureCurrentPlanetState();
@@ -1098,6 +1297,7 @@ function tickBackgroundPlanets(dt) {
     if (!Number.isInteger(idx) || idx === state.planetIndex) continue;
     simulatePlanetProgress(planet, idx, dt, { offline: true });
   }
+  syncLinkedPlanetResources();
 }
 
 function tick(dt, options = {}) {
@@ -1120,9 +1320,9 @@ function tick(dt, options = {}) {
       if (g.step === 3) {
         // Step 4 complete: turn in resource
         if (g.resource === "stone" && state.quarryBuilt) {
-          state.stone += carry;
+          addResource('stone', carry);
         } else {
-          state.wood += carry;
+          addResource('wood', carry);
         }
         g.step = 0;
       } else {
@@ -1263,8 +1463,8 @@ function applyOfflineProgressSeconds(rawSeconds, source = "away") {
 
   const seconds = Math.min(totalSeconds, OFFLINE_CAP_SECONDS);
   const before = {
-    wood: state.wood,
-    stone: state.stone,
+    wood: getResourceAmount('wood'),
+    stone: getResourceAmount('stone'),
     xp: state.xp,
     tribute: state.tribute,
     fighters: state.fighters,
@@ -1278,8 +1478,8 @@ function applyOfflineProgressSeconds(rawSeconds, source = "away") {
 
   const parts = [];
   const deltas = [
-    signedDelta("Biomass", state.wood - before.wood),
-    signedDelta("Minerals", state.stone - before.stone),
+    signedDelta("Biomass", getResourceAmount('wood') - before.wood),
+    signedDelta("Minerals", getResourceAmount('stone') - before.stone),
     signedDelta("XP", state.xp - before.xp),
     signedDelta("Prosperity", state.tribute - before.tribute)
   ];
@@ -1453,8 +1653,8 @@ function render() {
     badge.className = "badge";
   }
 
-  document.getElementById("woodVal").textContent = Math.floor(state.wood);
-  document.getElementById("stoneVal").textContent = Math.floor(state.stone);
+  document.getElementById("woodVal").textContent = Math.floor(getResourceAmount('wood'));
+  document.getElementById("stoneVal").textContent = Math.floor(getResourceAmount('stone'));
   document.getElementById("xpVal").textContent = Math.floor(state.xp);
   document.getElementById("tributeVal").textContent = Math.floor(state.tribute);
 
@@ -1482,14 +1682,14 @@ function render() {
     ? "Auto-builds gatherers when affordable"
     : "Unlock after Create Atmosphere on this planet";
 
-  document.getElementById("buyBaseBtn").disabled = state.wood < state.baseCost;
+  document.getElementById("buyBaseBtn").disabled = getResourceAmount('wood') < state.baseCost;
   document.getElementById("baseCostText").textContent = `${state.baseCost} Biomass (+10 cap)`;
 
   const speedCost = getWorkerBuildSpeedCost();
   const speedBtn = document.getElementById("workerSpeedBtn");
   if (speedBtn) {
     const maxed = (state.workerBuildSpeedLevel || 0) >= 8;
-    speedBtn.disabled = maxed || state.wood < speedCost.wood || state.stone < speedCost.stone;
+    speedBtn.disabled = maxed || getResourceAmount('wood') < speedCost.wood || getResourceAmount('stone') < speedCost.stone;
     speedBtn.firstChild.textContent = maxed ? "Assembly Line (MAX)" : "Assembly Line";
     document.getElementById("workerSpeedCost").textContent = maxed
       ? `Maxed • Worker build time ${getWorkerBuildDuration()}s`
@@ -1500,7 +1700,7 @@ function render() {
   const flSpeedBtn = document.getElementById("frontlinerSpeedBtn");
   if (flSpeedBtn) {
     const maxed = (state.frontlinerBuildSpeedLevel || 0) >= 8;
-    flSpeedBtn.disabled = maxed || state.wood < flSpeedCost.wood || state.stone < flSpeedCost.stone;
+    flSpeedBtn.disabled = maxed || getResourceAmount('wood') < flSpeedCost.wood || getResourceAmount('stone') < flSpeedCost.stone;
     flSpeedBtn.firstChild.textContent = maxed ? "Front Line Drills (MAX)" : "Front Line Drills";
     document.getElementById("frontlinerSpeedCost").textContent = maxed
       ? `Maxed • Front line build time ${getFrontlinerBuildDuration()}s`
@@ -1508,7 +1708,7 @@ function render() {
   }
 
   const cannotQuarryYet = !state.quarryBuilt && !hasActiveGatherer();
-  document.getElementById("buildQuarryBtn").disabled = state.quarryBuilt || cannotQuarryYet || state.wood < state.quarryCost;
+  document.getElementById("buildQuarryBtn").disabled = state.quarryBuilt || cannotQuarryYet || getResourceAmount('wood') < state.quarryCost;
   document.getElementById("quarryCostText").textContent = state.quarryBuilt
     ? "Operational"
     : cannotQuarryYet
@@ -1594,11 +1794,14 @@ function render() {
       : "Establish a planet to begin earning Prosperity every 10 minutes.";
   }
 
+  const upgradesCard = document.getElementById('prosperityUpgradesCard');
+  if (upgradesCard) upgradesCard.hidden = !state.frontline?.established;
   const upgradeAvailability = document.getElementById('prosperityUpgradeAvailability');
   if (upgradeAvailability) {
-    upgradeAvailability.textContent = state.establishedPlanets > 0
-      ? `Deployed Front Liners: ${getDeployedFrontlinerCount()}`
-      : 'Establish a planet to unlock';
+    const linked = getLinkedPlanetIds().length;
+    upgradeAvailability.textContent = state.frontline?.established
+      ? `Deployed Front Liners: ${getDeployedFrontlinerCount()} • Linked planets: ${linked}`
+      : 'Establish this planet to unlock';
   }
   [
     ['production', 'productionUpgradeLevel', 'productionUpgradeBtn'],
@@ -1611,12 +1814,28 @@ function render() {
     const button = document.getElementById(buttonId);
     if (!levelEl || !button) return;
     levelEl.textContent = level;
-    button.disabled = state.establishedPlanets <= 0
+    button.disabled = !state.frontline?.established
       || getDeployedFrontlinerCount() < cost.frontliners
-      || state.wood < cost.biomass
-      || state.stone < cost.minerals;
+      || getResourceAmount('wood') < cost.biomass
+      || getResourceAmount('stone') < cost.minerals;
     button.innerHTML = `Upgrade<span class="btn-cost">${cost.biomass} Biomass + ${cost.minerals} Minerals • ${cost.frontliners} deployed Front Liners</span>`;
   });
+
+  const linkGateBtn = document.getElementById('buildLinkGateBtn');
+  const linkGateStatus = document.getElementById('linkGateStatus');
+  if (linkGateBtn) {
+    const cost = getLinkGateCost();
+    const linkedCount = getLinkedPlanetIds().length;
+    if (state.linkGateBuilt) {
+      linkGateBtn.disabled = true;
+      linkGateBtn.innerHTML = `Built<span class="btn-cost">Sharing resources with ${Math.max(0, linkedCount - 1)} linked planet(s)</span>`;
+      if (linkGateStatus) linkGateStatus.textContent = '(Online)';
+    } else {
+      linkGateBtn.disabled = !canBuildLinkGate();
+      linkGateBtn.innerHTML = `Build Link Gate<span class="btn-cost">${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals • ${cost.prestige} Prosperity • ${cost.frontliners} deployed Front Liners</span>`;
+      if (linkGateStatus) linkGateStatus.textContent = '(Not built)';
+    }
+  }
 
   // Skills
   const logCost = 20 + state.skills.logistics * 15;
@@ -1638,7 +1857,7 @@ function render() {
 
   // Prosperity & Prestige
   const autoBtn = document.getElementById("autoGathererBtn");
-  autoBtn.disabled = state.autoGathererOwned || state.frontline.stage < 1 || state.wood < 50000 || state.stone < 50000;
+  autoBtn.disabled = state.autoGathererOwned || state.frontline.stage < 1 || getResourceAmount('wood') < 50000 || getResourceAmount('stone') < 50000;
   document.getElementById("autoGathererCost").textContent = state.autoGathererOwned
     ? "Unlocked on this planet — toggle on Planet tab"
     : state.frontline.stage < 1
@@ -1647,7 +1866,7 @@ function render() {
 
   const autoFrontlinerBtn = document.getElementById("autoFrontlinerBtn");
   if (autoFrontlinerBtn) {
-    autoFrontlinerBtn.disabled = state.autoFrontlinerOwned || state.frontline.stage < 2 || state.wood < 100000 || state.stone < 100000;
+    autoFrontlinerBtn.disabled = state.autoFrontlinerOwned || state.frontline.stage < 2 || getResourceAmount('wood') < 100000 || getResourceAmount('stone') < 100000;
     document.getElementById("autoFrontlinerCost").textContent = state.autoFrontlinerOwned
       ? "Unlocked on this planet — toggle on Front Line tab"
       : state.frontline.stage < 2
@@ -1655,7 +1874,7 @@ function render() {
         : "100,000 Biomass + 100,000 Minerals (Auto-builds Front Liners on this planet)";
   }
 
-  const resCost = 2 + state.research;
+  const resCost = getResearchCost();
   const resBtn = document.getElementById("researchBtn");
   resBtn.disabled = state.tribute < resCost || state.research >= state.researchTarget;
   document.getElementById("researchCost").textContent =
@@ -1663,9 +1882,14 @@ function render() {
 
   const pBtn = document.getElementById("prestigeBtn");
   const hasNextPlanet = state.planetIndex < PLANETS.length - 1;
-  pBtn.disabled = !hasNextPlanet || state.research < state.researchTarget;
+  const launchCost = getLaunchCost();
+  pBtn.disabled = !hasNextPlanet
+    || state.research < state.researchTarget
+    || state.tribute < launchCost.prestige
+    || getResourceAmount('wood') < launchCost.biomass
+    || getResourceAmount('stone') < launchCost.minerals;
   document.getElementById("prestigeHint").textContent = hasNextPlanet
-    ? `Requires ${state.researchTarget} Star Chart Research (Keeps XP & Skills)`
+    ? `Requires ${state.researchTarget} Star Chart Research • ${launchCost.prestige} Prosperity + ${launchCost.biomass.toLocaleString()} Biomass + ${launchCost.minerals.toLocaleString()} Minerals`
     : "All nine planets are unlocked";
 
   // Front Line terraforming tab
@@ -1754,6 +1978,8 @@ state.highestUnlockedPlanet = Math.max(
 state.planetStates = state.planetStates && typeof state.planetStates === 'object' ? state.planetStates : {};
 normalizePlanetSkills(state);
 normalizeAllFrontlineCheckpoints(state);
+normalizeLinkState(state);
+syncLinkedPlanetResources();
 // The top-level state is authoritative for the active planet. An imported save can
 // contain a stale planetStates snapshot, so refresh that snapshot from the imported
 // values instead of overwriting the import with old planet-local data.
