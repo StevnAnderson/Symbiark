@@ -36,7 +36,7 @@ Travel to the next world requires exponentially larger amounts of Biomass, Miner
 
 ## The Aevon Production Chain
 
-Once a planet is established, automated facilities can be built to create Aevon at industrial scale. Each tier builds the tier below it; the first tier produces Aevon directly. The chain in the story has eight tiers:
+Once a planet is established, automated facilities can be built to create Aevon at industrial scale. Each tier creates the tier below it; the first tier produces Aevon directly. In the game, every higher-tier facility creates one facility of the tier below it every second at no resource cost, while building the facilities themselves still costs Biomass, Minerals, and Aevon. Those free auto-created levels never increase the cost of the next player purchase. The chain in the story has eight tiers:
 
 1. **Inversion Chamber** — produces Aevon directly, using the same containment principle as the apple-and-rat tests.
 2. **Temporal Foundry** — produces Inversion Chambers.

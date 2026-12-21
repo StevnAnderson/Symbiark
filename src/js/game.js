@@ -24,15 +24,15 @@ const OFFLINE_STEP_SECONDS = 1;
 const MAX_FRONTLINER_GRAPHICS = 100;
 
 // Seven implemented tiers of the Aevon chain. Tier 0 makes Aevon directly; every
-// higher tier builds the tier below it, so a founded chain compounds over time.
+// higher tier creates one of the tier below it per second at no resource cost.
 const AEVON_CHAIN_TIERS = [
   { name: 'Inversion Chamber', rate: 1, aevon: 1, biomass: 10000, minerals: 5000, output: 'Produces Aevon directly (1/s per chamber).' },
-  { name: 'Temporal Foundry', rate: 0.2, aevon: 5, biomass: 50000, minerals: 25000, output: 'Builds Inversion Chambers automatically.' },
-  { name: 'Chrono-Assembly', rate: 0.05, aevon: 25, biomass: 250000, minerals: 125000, output: 'Builds Temporal Foundries automatically.' },
-  { name: 'Entropy Harvester', rate: 0.0125, aevon: 125, biomass: 1250000, minerals: 625000, output: 'Builds Chrono-Assemblies automatically.' },
-  { name: 'Phase-Shift Spire', rate: 0.003125, aevon: 625, biomass: 6250000, minerals: 3125000, output: 'Builds Entropy Harvesters automatically.' },
-  { name: 'Aevon Singularity', rate: 0.00078125, aevon: 3125, biomass: 31250000, minerals: 15625000, output: 'Builds Phase-Shift Spires automatically.' },
-  { name: 'Solar Rewinder', rate: 0.0001953125, aevon: 15625, biomass: 156250000, minerals: 78125000, output: 'Builds Aevon Singularities automatically (star-scale frames).' }
+  { name: 'Temporal Foundry', rate: 1, aevon: 5, biomass: 50000, minerals: 25000, output: 'Creates 1 Inversion Chamber per second at no cost.' },
+  { name: 'Chrono-Assembly', rate: 1, aevon: 25, biomass: 250000, minerals: 125000, output: 'Creates 1 Temporal Foundry per second at no cost.' },
+  { name: 'Entropy Harvester', rate: 1, aevon: 125, biomass: 1250000, minerals: 625000, output: 'Creates 1 Chrono-Assembly per second at no cost.' },
+  { name: 'Phase-Shift Spire', rate: 1, aevon: 625, biomass: 6250000, minerals: 3125000, output: 'Creates 1 Entropy Harvester per second at no cost.' },
+  { name: 'Aevon Singularity', rate: 1, aevon: 3125, biomass: 31250000, minerals: 15625000, output: 'Creates 1 Phase-Shift Spire per second at no cost.' },
+  { name: 'Solar Rewinder', rate: 1, aevon: 15625, biomass: 156250000, minerals: 78125000, output: 'Creates 1 Aevon Singularity per second at no cost (star-scale frames).' }
 ];
 
 const state = {
@@ -107,8 +107,10 @@ const state = {
   manualMiners: [],
   manualMinerCarryLevel: 0,
   // Established planets can build these facilities to compound Aevon production.
+  // Purchased levels are tracked separately so free auto-created levels do not raise costs.
   aevonChain: AEVON_CHAIN_TIERS.map(() => 0),
-  aevonChainProgress: AEVON_CHAIN_TIERS.map(() => 0)
+  aevonChainProgress: AEVON_CHAIN_TIERS.map(() => 0),
+  aevonChainPurchased: AEVON_CHAIN_TIERS.map(() => 0)
 };
 
 window.SYMBIARK_DEFAULT_STATE = JSON.parse(JSON.stringify(state));
@@ -377,7 +379,7 @@ const PLANET_STATE_KEYS = [
   'autoGathererOwned', 'autoGatherer', 'autoFrontlinerOwned', 'autoFrontliner', 'research',
   'researchTarget', 'linkGateBuilt', 'frontline', 'gatherers', 'skills',
   'manualMiners', 'manualMinerCarryLevel', 'baseBoostSeconds',
-  'aevonChain', 'aevonChainProgress'
+  'aevonChain', 'aevonChainProgress', 'aevonChainPurchased'
 ];
 
 function captureCurrentPlanetState() {
@@ -410,7 +412,8 @@ function createPlanetState(index) {
     manualMinerCarryLevel: 0,
     baseBoostSeconds: 0,
     aevonChain: AEVON_CHAIN_TIERS.map(() => 0),
-    aevonChainProgress: AEVON_CHAIN_TIERS.map(() => 0)
+    aevonChainProgress: AEVON_CHAIN_TIERS.map(() => 0),
+    aevonChainPurchased: AEVON_CHAIN_TIERS.map(() => 0)
   };
 }
 
@@ -732,10 +735,17 @@ function getAevonChainLevel(index) {
   return Math.max(0, Math.floor(Number(levels[i]) || 0));
 }
 
+function getAevonChainPurchasedLevel(index) {
+  const i = Math.max(0, Math.min(AEVON_CHAIN_TIERS.length - 1, Math.floor(Number(index) || 0)));
+  const purchased = Array.isArray(state.aevonChainPurchased) ? state.aevonChainPurchased : [];
+  return Math.max(0, Math.floor(Number(purchased[i]) || 0));
+}
+
 function getAevonChainCost(index) {
   const i = Math.max(0, Math.min(AEVON_CHAIN_TIERS.length - 1, Math.floor(Number(index) || 0)));
   const tier = AEVON_CHAIN_TIERS[i];
-  const scale = Math.pow(1.6, getAevonChainLevel(i));
+  // Only player-purchased levels scale the cost. Free auto-created levels do not.
+  const scale = Math.pow(1.6, getAevonChainPurchasedLevel(i));
   return {
     aevon: Math.ceil(tier.aevon * scale),
     biomass: Math.ceil(tier.biomass * scale),
@@ -760,7 +770,9 @@ function buyAevonChainTier(index) {
   if (!spendResources(cost.biomass, cost.minerals)) return;
   state.tribute -= cost.aevon;
   if (!Array.isArray(state.aevonChain)) state.aevonChain = AEVON_CHAIN_TIERS.map(() => 0);
+  if (!Array.isArray(state.aevonChainPurchased)) state.aevonChainPurchased = AEVON_CHAIN_TIERS.map(() => 0);
   state.aevonChain[i] = getAevonChainLevel(i) + 1;
+  state.aevonChainPurchased[i] = getAevonChainPurchasedLevel(i) + 1;
   log(`Built ${AEVON_CHAIN_TIERS[i].name} (Lv ${state.aevonChain[i]}).`);
   render();
   saveGame();
@@ -783,15 +795,17 @@ function simulateAevonChain(planet, dt, tributeTarget = state) {
   if (!Array.isArray(planet.aevonChainProgress) || planet.aevonChainProgress.length < AEVON_CHAIN_TIERS.length) {
     planet.aevonChainProgress = AEVON_CHAIN_TIERS.map(() => 0);
   }
-  // Run from the top down so freshly produced facilities feed the next step this tick.
+  // Auto-creation is free and fixed at one lower-tier facility per second per
+  // facility; Aevon Networks only boosts chamber Aevon output, not this rate.
   for (let i = AEVON_CHAIN_TIERS.length - 1; i >= 1; i--) {
     const level = Math.max(0, Math.floor(Number(planet.aevonChain[i]) || 0));
     if (level <= 0) continue;
     const produced = (Number(planet.aevonChainProgress[i]) || 0)
-      + dt * multiplier * level * AEVON_CHAIN_TIERS[i].rate;
+      + dt * level * AEVON_CHAIN_TIERS[i].rate;
     const whole = Math.floor(produced);
     planet.aevonChainProgress[i] = produced - whole;
     if (whole > 0) {
+      // Free auto-created level: raise the total only, never the purchase counter.
       planet.aevonChain[i - 1] = Math.max(0, Math.floor(Number(planet.aevonChain[i - 1]) || 0)) + whole;
     }
   }
@@ -984,8 +998,19 @@ function normalizeAevonChain(target) {
     if (!planet || typeof planet !== 'object') return;
     const levels = Array.isArray(planet.aevonChain) ? planet.aevonChain : [];
     const progress = Array.isArray(planet.aevonChainProgress) ? planet.aevonChainProgress : [];
-    planet.aevonChain = Array.from({ length: size }, (_, i) =>
+    // Old saves had no purchase counter. Treat their existing levels as purchased
+    // so they do not receive a retroactive discount; future free levels are excluded.
+    const purchased = Array.isArray(planet.aevonChainPurchased)
+      ? planet.aevonChainPurchased
+      : levels;
+    const total = Array.from({ length: size }, (_, i) =>
       Math.max(0, Math.floor(Number(levels[i]) || 0)));
+    planet.aevonChain = total;
+    planet.aevonChainPurchased = Array.from({ length: size }, (_, i) => {
+      const raw = purchased[i];
+      const count = raw === undefined ? total[i] : Math.floor(Number(raw) || 0);
+      return Math.min(total[i], Math.max(0, count));
+    });
     planet.aevonChainProgress = Array.from({ length: size }, (_, i) =>
       Math.min(0.999999, Math.max(0, Number(progress[i]) || 0)));
   };

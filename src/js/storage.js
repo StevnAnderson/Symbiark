@@ -1,7 +1,7 @@
-const SAVE_VERSION = 11;
+const SAVE_VERSION = 12;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v11" : "symbiark.save.v11";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v12" : "symbiark.save.v12";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11"];
 
 let lastSavedAt = 0;
 let suppressSaves = false;
@@ -222,6 +222,34 @@ function migrateSave(save) {
     }
     Object.values(save.state.planetStates).forEach(normalizeChainState);
     save.version = 11;
+  }
+
+  // v11 -> v12: track player-purchased chain levels separately. Free levels created
+  // by higher tiers must not scale the cost of the next manual purchase.
+  if (save.version < 12) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    const CHAIN_SIZE = 7;
+    const normalizePurchased = (planet) => {
+      if (!planet || typeof planet !== "object") return;
+      const levels = Array.isArray(planet.aevonChain) ? planet.aevonChain : [];
+      // No counter existed in v11, so preserve existing costs by treating those
+      // levels as purchased. Future auto-created levels stay out of this counter.
+      const purchased = Array.isArray(planet.aevonChainPurchased)
+        ? planet.aevonChainPurchased
+        : levels;
+      planet.aevonChainPurchased = Array.from({ length: CHAIN_SIZE }, (_, i) => {
+        const total = Math.max(0, Math.floor(Number(levels[i]) || 0));
+        const raw = purchased[i];
+        const count = raw === undefined ? total : Math.floor(Number(raw) || 0);
+        return Math.min(total, Math.max(0, count));
+      });
+    };
+    normalizePurchased(save.state);
+    if (!save.state.planetStates || typeof save.state.planetStates !== "object") {
+      save.state.planetStates = {};
+    }
+    Object.values(save.state.planetStates).forEach(normalizePurchased);
+    save.version = 12;
   }
 
   // Checkpoints were added after v8 without changing the save version. Older saves
