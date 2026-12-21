@@ -179,6 +179,9 @@ button:disabled {
   gap: 6px;
   margin-top: 6px;
 }
+.checkpoint-grid.atmosphere-steps {
+  grid-template-columns: 1fr;
+}
 .checkpoint-grid button {
   padding: 8px 7px;
   font-size: 12px;
@@ -635,6 +638,13 @@ button:disabled {
   text-align: center;
   width: 90px;
   z-index: 2;
+  touch-action: none;
+  user-select: none;
+}
+#workerLayer,
+#manualMinerLayer,
+#frontlinerLayer {
+  pointer-events: none;
 }
 .node-wood { left: 6%; bottom: 10%; }
 .node-stone { right: 6%; bottom: -2%; opacity: 0.35; filter: grayscale(0.6); }
@@ -724,6 +734,7 @@ button:disabled {
   background-position: center;
   border-radius: 2px;
   transition: left 0.1s linear, top 0.1s linear;
+  pointer-events: none;
 }
 .worker.face-left {
   transform: translate(-50%, -50%) scaleX(-1);

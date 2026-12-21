@@ -155,14 +155,14 @@
           <div class="scene-ground"></div>
 
           <!-- Nodes -->
-          <div class="node node-wood" id="nodeWood" role="button" tabindex="0" title="Tap to send a manual miner" onclick="spawnManualMiner('wood')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();spawnManualMiner('wood');}">
+          <div class="node node-wood" id="nodeWood" role="button" tabindex="0" data-hold-resource="wood" title="Tap to send a manual miner • hold to keep gathering" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();spawnManualMiner('wood');}">
             <div class="node-icon bushes">
               <span class="bush b1"></span><span class="bush b2"></span><span class="bush b3"></span>
             </div>
             <div class="node-label">Biomass</div>
           </div>
 
-          <div class="node node-stone" id="nodeStone" role="button" tabindex="0" title="Tap to send a manual miner (requires Quarry)" onclick="spawnManualMiner('stone')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();spawnManualMiner('stone');}">
+          <div class="node node-stone" id="nodeStone" role="button" tabindex="0" data-hold-resource="stone" title="Tap to send a manual miner (requires Quarry) • hold to keep gathering" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();spawnManualMiner('stone');}">
             <div class="node-label">Minerals</div>
             <img src="assets/quarry.png" alt="Quarry" class="quarry-image" id="quarryImage" />
             <div class="node-icon minerals">
@@ -201,7 +201,7 @@
         <div class="scene-legend">
           <span><span class="dot wood"></span>Biomass gatherer</span>
           <span><span class="dot stone"></span>Mineral gatherer</span>
-          <span class="sub" id="sceneHint">Tap the base to double gather speed for 5s. Tap a resource to send a manual miner.</span>
+          <span class="sub" id="sceneHint">Tap the base to double gather speed for 5s. Tap a resource to send a manual miner, or hold it to keep gathering.</span>
         </div>
         <div class="assign-control">
           <div class="assign-header">
@@ -337,15 +337,15 @@
         </div>
         <div class="checkpoint-grid" id="frontlineCheckpointGrid">
           <button id="frontlineCheckpoint0" onclick="buyFrontlineCheckpoint(0)">
-            Checkpoint 1
+            Energize core to build a protective magnetosphere
             <span class="btn-cost" id="frontlineCheckpointStatus0">200 Biomass + 100 Minerals</span>
           </button>
           <button id="frontlineCheckpoint1" onclick="buyFrontlineCheckpoint(1)">
-            Checkpoint 2
+            Construct factories to pump gas and pressure.
             <span class="btn-cost" id="frontlineCheckpointStatus1">400 Biomass + 200 Minerals</span>
           </button>
           <button id="frontlineCheckpoint2" onclick="buyFrontlineCheckpoint(2)">
-            Checkpoint 3
+            Balance and filter gases for breathable air.
             <span class="btn-cost" id="frontlineCheckpointStatus2">800 Biomass + 400 Minerals</span>
           </button>
         </div>
@@ -431,6 +431,20 @@
             <span class="sub">Reduce Front Liner cost growth by 1 percentage point per level.</span>
           </div>
           <button id="frontlinerInflationUpgradeBtn" onclick="buyProsperityUpgrade('frontlinerInflation')">Upgrade</button>
+        </div>
+        <div class="skill-row">
+          <div>
+            <strong>Entropic Biomass Acceleration</strong> <span class="sub">(Lv <span id="biomassAccelUpgradeLevel">0</span>)</span><br />
+            <span class="sub">Entropic acceleration grows biomass 10% faster per level. Costs only Aevon.</span>
+          </div>
+          <button id="biomassAccelUpgradeBtn" onclick="buyProsperityUpgrade('biomassAccel')">Upgrade</button>
+        </div>
+        <div class="skill-row">
+          <div>
+            <strong>Entropic Mineral Acceleration</strong> <span class="sub">(Lv <span id="mineralAccelUpgradeLevel">0</span>)</span><br />
+            <span class="sub">Entropic acceleration makes minerals grow 10% faster and easier to harvest per level. Costs only Aevon.</span>
+          </div>
+          <button id="mineralAccelUpgradeBtn" onclick="buyProsperityUpgrade('mineralAccel')">Upgrade</button>
         </div>
         <div class="skill-row">
           <div>

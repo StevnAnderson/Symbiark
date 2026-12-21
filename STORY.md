@@ -51,8 +51,15 @@ The game currently implements the first seven tiers as buildable facilities on e
 
 At first a chamber yields only a trickle. A foundry adds chambers. An assembly adds foundries. Given enough time and resources, the output stops being a laboratory curiosity and becomes a torrent. That torrent is the only thing large enough to attempt the final reversion.
 
+Later Aevon upgrades use **entropic acceleration** instead of ordinary industry. Local time is coaxed forward around biomass fields and mineral deposits, so growth completes faster and harvests become easier. Nothing is created from nothing; the field accelerates natural growth and loosens what is already there.
+
 ## The goal
 
 The mission ends where it began: with the Sun. If enough Aevon can be produced, the Ark can anchor a rewind of the star itself and return it to a stable, younger state. Billions of people are still waiting on Earth.
 
 Rewriting reality beyond that is deliberately out of scope for now. First, save the Sun.
+
+## Future notes
+
+- Some planets may not have civilization when the Ark finds them. When the mission reverts the entropy of a planet, it can bring a lost or vanished civilization back. This is not implemented yet; keep the door open in the lore.
+- If an intelligent population exists on a planet, the team must build areas protected from entropic reversal. Erasing people's memories, or their existence, is an ethical mess the mission is avoiding. Protected zones are the answer, not forced rewinds of inhabited minds.

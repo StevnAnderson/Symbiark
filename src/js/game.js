@@ -49,7 +49,9 @@ const state = {
   prosperityUpgrades: {
     production: 0,
     gathererInflation: 0,
-    frontlinerInflation: 0
+    frontlinerInflation: 0,
+    biomassAccel: 0,
+    mineralAccel: 0
   },
   bases: 1,
   baseCost: 300,
@@ -169,7 +171,7 @@ function syncLinkedPlanetResources() {
 }
 
 function addResource(type, amount) {
-  const value = Math.max(0, Number(amount) || 0);
+  const value = Math.max(0, Number(amount) || 0) * getResourceGainMultiplier(type);
   if (value <= 0) return;
   const key = type === 'stone' ? 'stone' : 'wood';
   const network = getActiveLinkNetwork();
@@ -207,7 +209,7 @@ function getResourceAmount(type) {
 }
 
 function addResourceToPlanetState(planet, type, amount) {
-  const value = Math.max(0, Number(amount) || 0);
+  const value = Math.max(0, Number(amount) || 0) * getResourceGainMultiplier(type);
   if (value <= 0 || !planet || typeof planet !== 'object') return;
   const key = type === 'stone' ? 'stone' : 'wood';
   if (planet.linkGateBuilt) {
@@ -302,22 +304,24 @@ function installSwipeTabNavigation() {
   document.documentElement.dataset.swipeTabs = '1';
   let startX = 0;
   let startY = 0;
-  let touchId = null;
+  let swipeTouchId = null;
 
   document.addEventListener('touchstart', (e) => {
-    touchId = null;
-    if (e.touches.length !== 1) return;
-    // Preserve horizontal interaction with sliders and editable fields.
-    if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-    const t = e.touches[0];
-    startX = t.clientX;
-    startY = t.clientY;
-    touchId = t.identifier;
+    // A finger already holding a resource is excluded. Other fingers can still
+    // tap buttons or swipe tabs while that hold remains active.
+    for (const t of Array.from(e.changedTouches || [])) {
+      if (swipeTouchId !== null) break;
+      const target = t.target;
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"], .node, [data-hold-resource]')) continue;
+      startX = t.clientX;
+      startY = t.clientY;
+      swipeTouchId = t.identifier;
+    }
   }, { passive: true });
 
   document.addEventListener('touchmove', (e) => {
-    if (touchId === null) return;
-    const t = Array.from(e.touches).find(touch => touch.identifier === touchId);
+    if (swipeTouchId === null) return;
+    const t = Array.from(e.touches).find(touch => touch.identifier === swipeTouchId);
     if (!t) return;
     const dx = t.clientX - startX;
     const dy = t.clientY - startY;
@@ -325,16 +329,20 @@ function installSwipeTabNavigation() {
   }, { passive: false });
 
   document.addEventListener('touchend', (e) => {
-    if (touchId === null) return;
-    const t = Array.from(e.changedTouches).find(touch => touch.identifier === touchId);
+    if (swipeTouchId === null) return;
+    const t = Array.from(e.changedTouches || []).find(touch => touch.identifier === swipeTouchId);
     if (!t) return;
-    touchId = null;
+    swipeTouchId = null;
     const dx = t.clientX - startX;
     const dy = t.clientY - startY;
     if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
     cycleTab(dx < 0 ? 1 : -1);
   }, { passive: true });
-  document.addEventListener('touchcancel', () => { touchId = null; }, { passive: true });
+
+  document.addEventListener('touchcancel', (e) => {
+    if (swipeTouchId === null) return;
+    if (Array.from(e.changedTouches || []).some(touch => touch.identifier === swipeTouchId)) swipeTouchId = null;
+  }, { passive: true });
 }
 
 const ARK_PLANETS = [
@@ -517,6 +525,25 @@ function getManualMinerCarryUpgradeCost() {
   return { wood: 150 + level * 150, stone: 75 + level * 75 };
 }
 
+// Runtime-only hold state. These pointers are not saved; a reload ends any hold.
+// Multiple pointers can hold the same resource at once.
+const heldResourcePointers = { wood: new Set(), stone: new Set() };
+
+function isResourceHeld(resource) {
+  const key = resource === 'stone' ? 'stone' : 'wood';
+  return (heldResourcePointers[key]?.size || 0) > 0;
+}
+
+function addResourceHold(resource, pointerId) {
+  const key = resource === 'stone' ? 'stone' : 'wood';
+  heldResourcePointers[key].add(pointerId);
+}
+
+function removeResourceHold(resource, pointerId) {
+  const key = resource === 'stone' ? 'stone' : 'wood';
+  heldResourcePointers[key].delete(pointerId);
+}
+
 function canTapMine(resource) {
   if (resource === 'stone' && !state.quarryBuilt) return false;
   return true;
@@ -668,7 +695,9 @@ function getFighterCost() {
 const PROSPERITY_UPGRADE_DEFS = {
   production: { name: 'Aevon Production', biomass: 100, minerals: 40 },
   gathererInflation: { name: 'Gatherer Supply Contracts', biomass: 80, minerals: 30 },
-  frontlinerInflation: { name: 'Front Line Supply Contracts', biomass: 100, minerals: 50 }
+  frontlinerInflation: { name: 'Front Line Supply Contracts', biomass: 100, minerals: 50 },
+  biomassAccel: { name: 'Entropic Biomass Acceleration', aevon: 5, growth: 2 },
+  mineralAccel: { name: 'Entropic Mineral Acceleration', aevon: 5, growth: 2 }
 };
 
 function getLinkGateCost() {
@@ -705,9 +734,17 @@ function getProsperityUpgradeLevel(key) {
   return Math.max(0, Math.floor(Number(state.prosperityUpgrades?.[key]) || 0));
 }
 
+function getResourceGainMultiplier(type) {
+  const key = type === 'stone' ? 'mineralAccel' : 'biomassAccel';
+  return 1 + getProsperityUpgradeLevel(key) * 0.1;
+}
+
 function getProsperityUpgradeCost(key) {
   const def = PROSPERITY_UPGRADE_DEFS[key];
   const level = getProsperityUpgradeLevel(key);
+  if (typeof def.aevon === 'number') {
+    return { aevon: Math.ceil(def.aevon * Math.pow(def.growth || 2, level)) };
+  }
   const scale = Math.pow(1.65, level);
   return { biomass: Math.ceil(def.biomass * scale), minerals: Math.ceil(def.minerals * scale), frontliners: 5 + level * 5 };
 }
@@ -722,7 +759,12 @@ function buyProsperityUpgrade(key) {
   const def = PROSPERITY_UPGRADE_DEFS[key];
   if (!def || !state.frontline?.established) return;
   const cost = getProsperityUpgradeCost(key);
-  if (getDeployedFrontlinerCount() < cost.frontliners || !spendResources(cost.biomass, cost.minerals)) return;
+  if (typeof cost.aevon === 'number') {
+    if (state.tribute < cost.aevon) return;
+    state.tribute -= cost.aevon;
+  } else {
+    if (getDeployedFrontlinerCount() < cost.frontliners || !spendResources(cost.biomass, cost.minerals)) return;
+  }
   state.prosperityUpgrades[key] = getProsperityUpgradeLevel(key) + 1;
   log(`${def.name} upgraded to Lv ${state.prosperityUpgrades[key]}.`);
   render();
@@ -833,12 +875,25 @@ const FRONTLINE_STAGES = [
 ];
 
 const FRONTLINE_CHECKPOINT_LABELS = ['Survey Beacon', 'Supply Cache', 'Forward Camp'];
+const ATMOSPHERE_STEP_LABELS = [
+  'Energize core to build a protective magnetosphere',
+  'Construct factories to pump gas and pressure.',
+  'Balance and filter gases for breathable air.'
+];
 const FRONTLINE_CHECKPOINT_COSTS = [
   { biomass: 200, minerals: 100 }, // Create Atmosphere
   { biomass: 400, minerals: 200 }, // Create Water
   { biomass: 800, minerals: 400 }, // Create Life
   { biomass: 1600, minerals: 800 } // Establish Civilization
 ];
+
+function getFrontlineCheckpointLabel(stageIndex, checkpointIndex) {
+  const i = Math.max(0, Math.min(2, Math.floor(Number(checkpointIndex) || 0)));
+  if (Math.floor(Number(stageIndex) || 0) === 0) {
+    return ATMOSPHERE_STEP_LABELS[i] || FRONTLINE_CHECKPOINT_LABELS[i] || `Checkpoint ${i + 1}`;
+  }
+  return FRONTLINE_CHECKPOINT_LABELS[i] || `Checkpoint ${i + 1}`;
+}
 
 function getFrontlineStageIndex(fl) {
   const raw = Number(fl && fl.stage);
@@ -933,7 +988,7 @@ function buyFrontlineCheckpoint(index) {
   fl.checkpoint = next + 1;
   const xpReward = 25 + stage * 25 + next * 10;
   gainXp(xpReward);
-  log(`${FRONTLINE_CHECKPOINT_LABELS[next]} secured for ${stageDefLabel(stage)} (${fl.checkpoint}/3 checkpoints). +${xpReward} XP.`);
+  log(`${getFrontlineCheckpointLabel(stage, next)} secured for ${stageDefLabel(stage)} (${fl.checkpoint}/3 checkpoints). +${xpReward} XP.`);
   if (stage <= 2 && getFrontlineCheckpointCount(fl) >= 3) {
     addFrontlineProgress(fl, 0, Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0), false);
   }
@@ -1037,6 +1092,7 @@ function renderFrontlineCheckpointControls(fl) {
   const active = !fl.established && stage <= 3;
   heading.hidden = !active;
   grid.hidden = !active;
+  grid.classList.toggle('atmosphere-steps', stage === 0);
   if (!active) return;
 
   const secured = getFrontlineCheckpointCount(fl);
@@ -1053,7 +1109,7 @@ function renderFrontlineCheckpointControls(fl) {
     btn.classList.toggle("secured", isSecured);
     btn.classList.toggle("next", isNext);
     btn.disabled = !isNext || getResourceAmount('wood') < cost.biomass || getResourceAmount('stone') < cost.minerals;
-    btn.firstChild.textContent = `${FRONTLINE_CHECKPOINT_LABELS[i] || `Checkpoint ${i + 1}`}${isSecured ? ' ✓' : ''}`;
+    btn.firstChild.textContent = `${getFrontlineCheckpointLabel(stage, i)}${isSecured ? ' ✓' : ''}`;
     costEl.textContent = isSecured
       ? "Secured"
       : `${cost.biomass} Biomass + ${cost.minerals} Minerals`;
@@ -1599,10 +1655,31 @@ function installLocalSpeedControls() {
 function installSceneTapControls() {
   const base = document.getElementById('baseStructure');
   if (base) base.style.cursor = 'pointer';
-  const wood = document.getElementById('nodeWood');
-  if (wood) wood.style.cursor = 'pointer';
-  const stone = document.getElementById('nodeStone');
-  if (stone) stone.style.cursor = state.quarryBuilt ? 'pointer' : 'default';
+
+  for (const [id, resource] of [['nodeWood', 'wood'], ['nodeStone', 'stone']]) {
+    const el = document.getElementById(id);
+    if (!el || el.dataset.holdBound === '1') continue;
+    el.dataset.holdBound = '1';
+    el.style.cursor = resource === 'stone' && !state.quarryBuilt ? 'default' : 'pointer';
+    el.addEventListener('pointerdown', (event) => {
+      if (!canTapMine(resource)) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      addResourceHold(resource, event.pointerId);
+      spawnManualMiner(resource);
+      // Keep this finger locked to the resource; other fingers remain free.
+      if (event.cancelable) event.preventDefault();
+      try { el.setPointerCapture?.(event.pointerId); } catch (_) { /* older browser */ }
+    });
+    const release = (event) => {
+      removeResourceHold(resource, event.pointerId);
+      try {
+        if (el.hasPointerCapture?.(event.pointerId)) el.releasePointerCapture(event.pointerId);
+      } catch (_) { /* older browser */ }
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
+  }
 }
 
 function tickBackgroundPlanets(dt) {
@@ -1621,6 +1698,7 @@ function tickManualMiners(dt, offline = false) {
   const carry = getManualMinerCarry();
   const base = { x: 50, y: 68 };
   const survivors = [];
+  const completed = { wood: 0, stone: 0 };
   for (const m of state.manualMiners) {
     if (!m || typeof m !== 'object') continue;
     if (m.resource === 'stone' && !state.quarryBuilt) { m.resource = 'wood'; }
@@ -1636,6 +1714,7 @@ function tickManualMiners(dt, offline = false) {
       if (m.step === 3) {
         if (m.resource === 'stone' && state.quarryBuilt) addResource('stone', carry);
         else addResource('wood', carry);
+        completed[m.resource] += 1;
         done = true; // one trip then disappears
       } else {
         m.step += 1;
@@ -1646,6 +1725,14 @@ function tickManualMiners(dt, offline = false) {
     if (!done) survivors.push(m);
   }
   state.manualMiners = survivors;
+  // A held resource keeps a fresh miner walking as soon as the previous trip finishes.
+  if (!offline) {
+    for (const resource of ['wood', 'stone']) {
+      if (completed[resource] > 0 && isResourceHeld(resource) && !hasActiveManualMiner(resource)) {
+        spawnManualMiner(resource);
+      }
+    }
+  }
 }
 
 function tick(dt, options = {}) {
@@ -1872,12 +1959,13 @@ function renderScene(stepDurs) {
   if (woodNodeElement) {
     const busy = hasActiveManualMiner('wood');
     woodNodeElement.setAttribute('aria-disabled', String(busy));
-    woodNodeElement.title = busy ? 'Biomass miner is already on a trip' : 'Tap to send a manual miner';
+    woodNodeElement.title = busy ? 'Biomass miner is already on a trip' : 'Tap to send a manual miner • hold to keep gathering';
   }
   if (stoneNode) {
     const busy = hasActiveManualMiner('stone');
+    stoneNode.style.cursor = state.quarryBuilt ? 'pointer' : 'default';
     stoneNode.setAttribute('aria-disabled', String(!state.quarryBuilt || busy));
-    stoneNode.title = !state.quarryBuilt ? 'Requires Quarry' : busy ? 'Mineral miner is already on a trip' : 'Tap to send a manual miner';
+    stoneNode.title = !state.quarryBuilt ? 'Requires Quarry' : busy ? 'Mineral miner is already on a trip' : 'Tap to send a manual miner • hold to keep gathering';
   }
 
   const buildWrap = document.getElementById("workerBuildWrap");
@@ -2062,7 +2150,10 @@ function render() {
 
   const stepDurs = getStepDurations();
   const durs = stepDurs.map(d => d.toFixed(1) + "s");
-  document.getElementById("cycleInfo").textContent = `Loop: ${durs.join(" / ")} (+${getCarryAmount()})`;
+  const baseCarry = getCarryAmount();
+  const woodPerTrip = baseCarry * getResourceGainMultiplier('wood');
+  const stonePerTrip = baseCarry * getResourceGainMultiplier('stone');
+  document.getElementById("cycleInfo").textContent = `Loop: ${durs.join(" / ")} (+${woodPerTrip.toFixed(1)} biomass / +${stonePerTrip.toFixed(1)} minerals per trip)`;
 
   const canBuildWorker = canStartWorkerBuild();
   const buildBtn = document.getElementById("buyGathererBtn");
@@ -2234,7 +2325,9 @@ function render() {
   [
     ['production', 'productionUpgradeLevel', 'productionUpgradeBtn'],
     ['gathererInflation', 'gathererInflationUpgradeLevel', 'gathererInflationUpgradeBtn'],
-    ['frontlinerInflation', 'frontlinerInflationUpgradeLevel', 'frontlinerInflationUpgradeBtn']
+    ['frontlinerInflation', 'frontlinerInflationUpgradeLevel', 'frontlinerInflationUpgradeBtn'],
+    ['biomassAccel', 'biomassAccelUpgradeLevel', 'biomassAccelUpgradeBtn'],
+    ['mineralAccel', 'mineralAccelUpgradeLevel', 'mineralAccelUpgradeBtn']
   ].forEach(([key, levelId, buttonId]) => {
     const level = getProsperityUpgradeLevel(key);
     const cost = getProsperityUpgradeCost(key);
@@ -2242,11 +2335,16 @@ function render() {
     const button = document.getElementById(buttonId);
     if (!levelEl || !button) return;
     levelEl.textContent = level;
-    button.disabled = !state.frontline?.established
-      || getDeployedFrontlinerCount() < cost.frontliners
-      || getResourceAmount('wood') < cost.biomass
-      || getResourceAmount('stone') < cost.minerals;
-    button.innerHTML = `Upgrade<span class="btn-cost">${cost.biomass} Biomass + ${cost.minerals} Minerals • ${cost.frontliners} deployed Front Liners</span>`;
+    if (typeof cost.aevon === 'number') {
+      button.disabled = !state.frontline?.established || state.tribute < cost.aevon;
+      button.innerHTML = `Upgrade<span class="btn-cost">${cost.aevon.toLocaleString()} Aevon</span>`;
+    } else {
+      button.disabled = !state.frontline?.established
+        || getDeployedFrontlinerCount() < cost.frontliners
+        || getResourceAmount('wood') < cost.biomass
+        || getResourceAmount('stone') < cost.minerals;
+      button.innerHTML = `Upgrade<span class="btn-cost">${cost.biomass} Biomass + ${cost.minerals} Minerals • ${cost.frontliners} deployed Front Liners</span>`;
+    }
   });
 
   const linkGateBtn = document.getElementById('buildLinkGateBtn');
