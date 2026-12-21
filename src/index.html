@@ -7,6 +7,7 @@
   <meta name="description" content="Symbiark — a peaceful space terraforming idle incremental game prototype." />
   <title>Symbiark</title>
   <link rel="stylesheet" href="css/style.css" />
+  <script src="js/break_infinity.js"></script>
 </head>
 <body>
   <header>
@@ -18,13 +19,15 @@
       <span class="badge" id="statusBadge">Contested</span>
     </div>
     <div class="res-grid">
-      <div class="res-box">
+      <div class="res-box res-box-resource">
         <div class="res-label">Biomass</div>
         <div class="res-val c-wood" id="woodVal">0</div>
+        <div class="res-sub" id="woodBreakdown">(local: 0 + Linked: 0)</div>
       </div>
-      <div class="res-box">
+      <div class="res-box res-box-resource">
         <div class="res-label">Minerals</div>
         <div class="res-val c-stone" id="stoneVal">0</div>
+        <div class="res-sub" id="stoneBreakdown">(local: 0 + Linked: 0)</div>
       </div>
       <div class="res-box">
         <div class="res-label">XP</div>
@@ -449,9 +452,11 @@
         <div class="skill-row">
           <div>
             <strong>Link Gate</strong> <span class="sub" id="linkGateStatus">(Not built)</span><br />
-            <span class="sub">Links this planet's Biomass and Minerals with every other planet that has a Link Gate. Build on multiple planets to combine their economies.</span>
+            <span class="sub">Linked planets can spend 100% of their own stockpile plus <span id="linkShareRateLabel">10%</span> of each linked planet's stockpile. Widen access step by step.</span><br />
+            <span class="sub" id="linkShareUpgradeStatus">Build a Link Gate to upgrade access.</span>
           </div>
           <button id="buildLinkGateBtn" onclick="buildLinkGate()">Build Link Gate</button>
+          <button id="upgradeLinkShareBtn" onclick="upgradeLinkShareRate()">Widen Access</button>
         </div>
       </div>
     </section>

@@ -1,7 +1,7 @@
-const SAVE_VERSION = 12;
+const SAVE_VERSION = 13;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v12" : "symbiark.save.v12";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v13" : "symbiark.save.v13";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11", "symbiark.save.dev.v12"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11", "symbiark.save.v12"];
 
 let lastSavedAt = 0;
 let suppressSaves = false;
@@ -9,6 +9,36 @@ let suppressSaves = false;
 function getDefaultState() {
   const defaults = window.SYMBIARK_DEFAULT_STATE;
   return JSON.parse(JSON.stringify(defaults));
+}
+
+function decOrZero(value) {
+  try {
+    const d = new Decimal(value);
+    return d.lt(0) ? new Decimal(0) : d;
+  } catch (err) {
+    return new Decimal(0);
+  }
+}
+
+function normalizeSaveResources(saveState) {
+  if (!saveState || typeof saveState !== "object") return;
+  ["wood", "stone"].forEach(key => {
+    saveState[key] = decOrZero(saveState[key]);
+  });
+  if (!saveState.planetStates || typeof saveState.planetStates !== "object") return;
+  Object.values(saveState.planetStates).forEach(planet => {
+    if (!planet || typeof planet !== "object") return;
+    ["wood", "stone"].forEach(key => { planet[key] = decOrZero(planet[key]); });
+  });
+}
+
+function normalizeSaveLinkShareRate(value) {
+  if (value === null || value === undefined || value === "") return 0.10;
+  const raw = Number(value);
+  if (!Number.isFinite(raw)) return 0.10;
+  if (raw <= 0) return 0;
+  if (raw <= 1) return Math.max(0, Math.min(1, raw));
+  return Math.max(0, Math.min(1, raw / 100));
 }
 
 function applyLoadedState(target, loaded) {
@@ -27,6 +57,9 @@ function applyLoadedState(target, loaded) {
     gatherers: Array.isArray(loaded.gatherers) ? loaded.gatherers : defaults.gatherers,
     frontliners: Array.isArray(loaded.frontliners) ? loaded.frontliners : defaults.frontliners
   };
+
+  normalizeSaveResources(merged);
+  merged.linkShareRate = normalizeSaveLinkShareRate(merged.linkShareRate);
 
   Object.keys(target).forEach(key => {
     delete target[key];
@@ -190,8 +223,8 @@ function migrateSave(save) {
     if (!save.state.linkNetwork || typeof save.state.linkNetwork !== "object") {
       save.state.linkNetwork = { wood: 0, stone: 0 };
     }
-    save.state.linkNetwork.wood = Math.max(0, Number(save.state.linkNetwork.wood) || 0);
-    save.state.linkNetwork.stone = Math.max(0, Number(save.state.linkNetwork.stone) || 0);
+    save.state.linkNetwork.wood = decOrZero(save.state.linkNetwork.wood);
+    save.state.linkNetwork.stone = decOrZero(save.state.linkNetwork.stone);
     if (!save.state.planetStates || typeof save.state.planetStates !== "object") save.state.planetStates = {};
     Object.values(save.state.planetStates).forEach(planet => {
       if (planet && typeof planet === "object" && typeof planet.linkGateBuilt !== "boolean") {
@@ -250,6 +283,50 @@ function migrateSave(save) {
     }
     Object.values(save.state.planetStates).forEach(normalizePurchased);
     save.version = 12;
+  }
+
+  // v12 -> v13: Link Gates switched from a fully shared pool to throttled
+  // stockpile access. Old saves keep their resources as separate local piles and
+  // get the default 10% access rate.
+  if (save.version < 13) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    save.state.linkShareRate = normalizeSaveLinkShareRate(save.state.linkShareRate);
+    if (!save.state.planetStates || typeof save.state.planetStates !== "object") {
+      save.state.planetStates = {};
+    }
+
+    const selfIndex = Math.max(0, Math.floor(Number(save.state.planetIndex) || 0));
+    const linkedIds = [];
+    if (save.state.linkGateBuilt === true) linkedIds.push(selfIndex);
+    Object.entries(save.state.planetStates).forEach(([key, planet]) => {
+      const idx = Number(key);
+      if (Number.isInteger(idx) && idx !== selfIndex && planet && planet.linkGateBuilt === true) linkedIds.push(idx);
+    });
+
+    const oldNetwork = save.state.linkNetwork && typeof save.state.linkNetwork === "object"
+      ? save.state.linkNetwork
+      : null;
+    const sharedWood = oldNetwork ? decOrZero(oldNetwork.wood) : new Decimal(0);
+    const sharedStone = oldNetwork ? decOrZero(oldNetwork.stone) : new Decimal(0);
+    if (!oldNetwork?.__migratedSplit && (sharedWood.gt(0) || sharedStone.gt(0))) {
+      const targets = linkedIds.length ? linkedIds : [selfIndex];
+      const woodShare = sharedWood.div(targets.length).floor();
+      const stoneShare = sharedStone.div(targets.length).floor();
+      targets.forEach((idx, i) => {
+        const ref = idx === selfIndex ? save.state : save.state.planetStates[idx];
+        if (!ref || typeof ref !== "object") return;
+        const isLast = i === targets.length - 1;
+        ref.wood = isLast
+          ? decOrZero(sharedWood.minus(woodShare.times(targets.length - 1)))
+          : woodShare;
+        ref.stone = isLast
+          ? decOrZero(sharedStone.minus(stoneShare.times(targets.length - 1)))
+          : stoneShare;
+      });
+    }
+
+    save.state.linkNetwork = { wood: new Decimal(0), stone: new Decimal(0), __migratedSplit: true };
+    save.version = 13;
   }
 
   // Checkpoints were added after v8 without changing the save version. Older saves
