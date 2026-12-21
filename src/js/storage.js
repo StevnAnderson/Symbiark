@@ -1,7 +1,7 @@
-const SAVE_VERSION = 10;
+const SAVE_VERSION = 11;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v10" : "symbiark.save.v10";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v11" : "symbiark.save.v11";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10"];
 
 let lastSavedAt = 0;
 let suppressSaves = false;
@@ -199,6 +199,29 @@ function migrateSave(save) {
       }
     });
     save.version = 10;
+  }
+
+  // v10 -> v11: Aevon production chain. Prosperity is now called Aevon, the
+  // Research Star Chart is gone, and the removed manual-miner boots level is dropped.
+  if (save.version < 11) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    const CHAIN_SIZE = 7;
+    const normalizeChainState = (planet) => {
+      if (!planet || typeof planet !== "object") return;
+      const levels = Array.isArray(planet.aevonChain) ? planet.aevonChain : [];
+      const progress = Array.isArray(planet.aevonChainProgress) ? planet.aevonChainProgress : [];
+      planet.aevonChain = Array.from({ length: CHAIN_SIZE }, (_, i) =>
+        Math.max(0, Math.floor(Number(levels[i]) || 0)));
+      planet.aevonChainProgress = Array.from({ length: CHAIN_SIZE }, (_, i) =>
+        Math.min(0.999999, Math.max(0, Number(progress[i]) || 0)));
+      delete planet.manualMinerSpeedLevel;
+    };
+    normalizeChainState(save.state);
+    if (!save.state.planetStates || typeof save.state.planetStates !== "object") {
+      save.state.planetStates = {};
+    }
+    Object.values(save.state.planetStates).forEach(normalizeChainState);
+    save.version = 11;
   }
 
   // Checkpoints were added after v8 without changing the save version. Older saves

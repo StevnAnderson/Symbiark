@@ -1,21 +1,58 @@
 # Story
 
-“It's here. It's finally here. We knew it was coming. We had billions of years… where did they go? I can't believe the report in my hands… the sun doesn't have billions of years left, it doesn't have millions… it doesn't have thousands… we don't even have a hundred years left. What are we going to do…”
+## The premise
 
-When we learned our time in this solar system was coming to a close, the race to leave gained new fervor. We built the Ark, a giant spacecraft designed to carry as many people as it could to another star. The Ark worked. It carried its passengers across the galaxy and delivered them to a new solar system.
+The end of the Sun was never a surprise. Humanity watched its slow brightening for centuries, measured it, argued about it, and eventually accepted it. What arrived late was not the knowledge, but the ability to answer it.
 
-But the Ark could hold only so many. We filled its decks with scientists, engineers, builders, seeds, and the tools to begin again. Most people were left behind on Earth. We promised we would find a way to return for them, though at the time we had no idea how.
+Earth's resources were finite. Building a fleet was impossible. After centuries of scraping together everything the planet could spare, humanity completed one desperate vessel: the Ark. It was a lifeboat, not an escape fleet. Its decks held scientists, engineers, builders, seeds, and the tools to begin again. Most people remained on Earth.
 
-The new system gave us a chance, not a home. Its planets were barren and hostile to life as we knew it. Our first task was to make them viable: build atmospheres, secure water, seed life, and establish communities that could survive without the Earth we had lost. Each world we restored gave humanity another foothold.
+The Ark crossed the dark between stars and delivered its passengers to a new solar system. The crossing did not reveal our salvation. It only bought time.
 
 ## The discovery
 
-After we made the fourth planet viable, our work with the Ark's drive led to an unexpected discovery. The technology that had carried us across the galaxy could be tuned to affect matter itself. By creating a localized entropy inversion, we could return an object to a physical state it had occupied in the past.
+The discovery happened on a restored world, not in transit and not on Earth. After the fourth planet was made viable, engineers working with salvaged Ark drive components in a surface laboratory learned how to send a finite amount of matter backward through its own entropy.
 
-We tested the process on an apple. We cut it in half and sent it through the field. It emerged whole, restored to the state it had been in before the cut. The process released a small amount of an energy-rich byproduct. We provisionally named it **chronal condensate**.
+They tested it carefully. An apple, cut in half, emerged whole. Then a bowling ball, a microwave oven, and a car. Owen the lab rat was the first living creature sent through the field and returned to an earlier physical state.
 
-The early tests were modest: an apple, a bowling ball, a microwave oven, a car. Then a rat. Owen was the first living thing we sent through the field and brought back to an earlier state. Each successful reversion produced more chronal condensate, and the condensate could power larger reversions and reach further into an object's past.
+Every reversion left a residue. The formal name entered the lab ledger was **Aevonic Entropic Residue**. Nobody used it. Everyone called it **Aevon**.
 
-The effect has limits. The larger an object is, and the further back we try to restore it, the more condensate the process requires. The Sun is almost all the mass in its solar system. We cannot restore it yet, and attempting to rewind only part of it could destroy the very system we hope to save.
+The early yield from an apple was comically small, but it was net-positive. Aevon could power slightly larger reversions, and larger reversions produced more Aevon. The path to saving Earth became an engineering problem instead of a miracle.
 
-But the condensate compounds. Every reversion gives us more of what we need to attempt a larger one. If we can make enough, we may be able to restore our old Sun to a stable, younger state—and save the billions still waiting on Earth.
+## The rules of the process
+
+**Matter, not memory.** Rewinding a living brain reverts its physical wiring and erases the memories stored in it. That is why the surface crews are automated rigs and drones, not human colonists. A world can be reset without erasing a human mind.
+
+**The Ark is a Temporal Anchor.** The Ark remains shielded outside the targeted rewind zone. When a rewind fires, the crew, the records, and the stored Aevon inside the Ark are untouched.
+
+**Reference frames are machine-relative.** Matter reverts relative to the machine performing the entropic reversal, not to galactic coordinates. A restored object or planet stays where it belongs instead of snapping into empty space.
+
+**Throughput is the enemy.** The Sun is roughly 10^31 times more massive than an apple. Farming one apple forever would take trillions of years. To save Earth, humanity must build exponential industrial chains that turn small net gains into star-scale output before the clock runs out.
+
+## Expanding through the system
+
+Each new world starts barren. The Ark's descendants build atmospheres, secure water, seed life, and establish settlements that can survive without Earth. Front Liners are the autonomous terraforming workforce that makes each planet viable.
+
+Travel to the next world requires exponentially larger amounts of Biomass, Minerals, and Aevon. Established planets must contribute: Link Gates connect their economies so a growing network, not a single isolated outpost, pays for each launch. The farther the destination, the more the whole system must work together.
+
+## The Aevon Production Chain
+
+Once a planet is established, automated facilities can be built to create Aevon at industrial scale. Each tier builds the tier below it; the first tier produces Aevon directly. The chain in the story has eight tiers:
+
+1. **Inversion Chamber** — produces Aevon directly, using the same containment principle as the apple-and-rat tests.
+2. **Temporal Foundry** — produces Inversion Chambers.
+3. **Chrono-Assembly** — produces Temporal Foundries.
+4. **Entropy Harvester** — produces Chrono-Assemblies.
+5. **Phase-Shift Spire** — produces Entropy Harvesters.
+6. **Aevon Singularity** — produces Phase-Shift Spires.
+7. **Solar Rewinder** — produces Aevon Singularities. These are star-scale Dyson frames built for the Sun.
+8. **Reality Loom** — produces Solar Rewinders. This is a future horizon, not part of the current mission.
+
+The game currently implements the first seven tiers as buildable facilities on established planets. The Reality Loom remains a lore hook for a later expansion.
+
+At first a chamber yields only a trickle. A foundry adds chambers. An assembly adds foundries. Given enough time and resources, the output stops being a laboratory curiosity and becomes a torrent. That torrent is the only thing large enough to attempt the final reversion.
+
+## The goal
+
+The mission ends where it began: with the Sun. If enough Aevon can be produced, the Ark can anchor a rewind of the star itself and return it to a stable, younger state. Billions of people are still waiting on Earth.
+
+Rewriting reality beyond that is deliberately out of scope for now. First, save the Sun.

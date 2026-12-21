@@ -61,7 +61,7 @@ The build script writes the correct `CNAME` into each `dist` folder automaticall
 
 Saves are stored in localStorage using separate dev/prod keys. Each save includes a version number so future updates can migrate old progress.
 
-When the game loads, it uses the save timestamp to simulate offline progress. Gathering, worker builds, Tribute payouts, and combat are included. Offline progress is capped at 8 hours per return.
+When the game loads, it uses the save timestamp to simulate offline progress. Gathering, worker builds, Aevon payouts, Aevon production chains, and combat are included. Offline progress is capped at 8 hours per return.
 
 ## Next steps
 

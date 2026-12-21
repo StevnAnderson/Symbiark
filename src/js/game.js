@@ -23,6 +23,18 @@ const OFFLINE_STEP_SECONDS = 1;
 // use every unit), but only this many graphics are drawn on each scene.
 const MAX_FRONTLINER_GRAPHICS = 100;
 
+// Seven implemented tiers of the Aevon chain. Tier 0 makes Aevon directly; every
+// higher tier builds the tier below it, so a founded chain compounds over time.
+const AEVON_CHAIN_TIERS = [
+  { name: 'Inversion Chamber', rate: 1, aevon: 1, biomass: 10000, minerals: 5000, output: 'Produces Aevon directly (1/s per chamber).' },
+  { name: 'Temporal Foundry', rate: 0.2, aevon: 5, biomass: 50000, minerals: 25000, output: 'Builds Inversion Chambers automatically.' },
+  { name: 'Chrono-Assembly', rate: 0.05, aevon: 25, biomass: 250000, minerals: 125000, output: 'Builds Temporal Foundries automatically.' },
+  { name: 'Entropy Harvester', rate: 0.0125, aevon: 125, biomass: 1250000, minerals: 625000, output: 'Builds Chrono-Assemblies automatically.' },
+  { name: 'Phase-Shift Spire', rate: 0.003125, aevon: 625, biomass: 6250000, minerals: 3125000, output: 'Builds Entropy Harvesters automatically.' },
+  { name: 'Aevon Singularity', rate: 0.00078125, aevon: 3125, biomass: 31250000, minerals: 15625000, output: 'Builds Phase-Shift Spires automatically.' },
+  { name: 'Solar Rewinder', rate: 0.0001953125, aevon: 15625, biomass: 156250000, minerals: 78125000, output: 'Builds Aevon Singularities automatically (star-scale frames).' }
+];
+
 const state = {
   planetIndex: 0,
   highestUnlockedPlanet: 0,
@@ -94,7 +106,9 @@ const state = {
   // Manual miners spawned by tapping resource nodes (separate from auto gatherers)
   manualMiners: [],
   manualMinerCarryLevel: 0,
-  manualMinerSpeedLevel: 0
+  // Established planets can build these facilities to compound Aevon production.
+  aevonChain: AEVON_CHAIN_TIERS.map(() => 0),
+  aevonChainProgress: AEVON_CHAIN_TIERS.map(() => 0)
 };
 
 window.SYMBIARK_DEFAULT_STATE = JSON.parse(JSON.stringify(state));
@@ -362,7 +376,8 @@ const PLANET_STATE_KEYS = [
   'frontlinerBuildSpeedLevel', 'fighting', 'conquered', 'enemyMaxHp', 'enemyHp', 'enemyDps',
   'autoGathererOwned', 'autoGatherer', 'autoFrontlinerOwned', 'autoFrontliner', 'research',
   'researchTarget', 'linkGateBuilt', 'frontline', 'gatherers', 'skills',
-  'manualMiners', 'manualMinerCarryLevel', 'manualMinerSpeedLevel', 'baseBoostSeconds'
+  'manualMiners', 'manualMinerCarryLevel', 'baseBoostSeconds',
+  'aevonChain', 'aevonChainProgress'
 ];
 
 function captureCurrentPlanetState() {
@@ -393,8 +408,9 @@ function createPlanetState(index) {
     gatherers: Array.from({ length: startingWorkers }, () => createGatherer('wood')),
     manualMiners: [],
     manualMinerCarryLevel: 0,
-    manualMinerSpeedLevel: 0,
-    baseBoostSeconds: 0
+    baseBoostSeconds: 0,
+    aevonChain: AEVON_CHAIN_TIERS.map(() => 0),
+    aevonChainProgress: AEVON_CHAIN_TIERS.map(() => 0)
   };
 }
 
@@ -408,6 +424,7 @@ function activatePlanet(index) {
   if (!Array.isArray(state.manualMiners)) state.manualMiners = [];
   state.planetStates[target] = JSON.parse(JSON.stringify(progress));
   normalizePlanetSkills(state);
+  normalizeAevonChain(state);
   normalizeAllFrontlineCheckpoints(state);
   normalizeLinkNetwork(state);
   syncLinkedPlanetResources();
@@ -487,25 +504,14 @@ function getManualMinerCarry() {
   return 5 + Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0));
 }
 
-function getManualMinerSpeedMult() {
-  const level = Math.max(0, Math.floor(Number(state.manualMinerSpeedLevel) || 0));
-  return Math.pow(0.9, level);
-}
-
 function getManualMinerStepDurations() {
   // Manual miners are a quick tap bonus: faster than default gatherers.
-  const mult = getManualMinerSpeedMult();
-  return [1.2 * mult, 1.2 * mult, 1.2 * mult, 0];
+  return [1.2, 1.2, 1.2, 0];
 }
 
 function getManualMinerCarryUpgradeCost() {
   const level = Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0));
   return { wood: 150 + level * 150, stone: 75 + level * 75 };
-}
-
-function getManualMinerSpeedUpgradeCost() {
-  const level = Math.max(0, Math.floor(Number(state.manualMinerSpeedLevel) || 0));
-  return { wood: 200 + level * 175, stone: 100 + level * 90 };
 }
 
 function canTapMine(resource) {
@@ -537,15 +543,6 @@ function upgradeManualMinerCarry() {
   if (!spendResources(cost.wood, cost.stone)) return;
   state.manualMinerCarryLevel = Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0)) + 1;
   log(`Manual miner carry upgraded. Each tap miner now carries ${getManualMinerCarry()}.`);
-  render();
-  saveGame();
-}
-
-function upgradeManualMinerSpeed() {
-  const cost = getManualMinerSpeedUpgradeCost();
-  if (!spendResources(cost.wood, cost.stone)) return;
-  state.manualMinerSpeedLevel = Math.max(0, Math.floor(Number(state.manualMinerSpeedLevel) || 0)) + 1;
-  log(`Manual miner speed upgraded.`);
   render();
   saveGame();
 }
@@ -651,6 +648,8 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
 
   // Frontline terraforming progress for inactive planets (no visual movement needed).
   addFrontlineProgress(planet.frontline, dt, planet.frontliners.length, true);
+  // Aevon is empire-wide, so background facilities pay into the active save's total.
+  simulateAevonChain(planet, dt, state);
 }
 
 function getFighterAtk() {
@@ -664,20 +663,20 @@ function getFighterCost() {
 }
 
 const PROSPERITY_UPGRADE_DEFS = {
-  production: { name: 'Prosperity Production', biomass: 100, minerals: 40 },
+  production: { name: 'Aevon Production', biomass: 100, minerals: 40 },
   gathererInflation: { name: 'Gatherer Supply Contracts', biomass: 80, minerals: 30 },
   frontlinerInflation: { name: 'Front Line Supply Contracts', biomass: 100, minerals: 50 }
 };
 
 function getLinkGateCost() {
-  return { biomass: 500000, minerals: 500000, prestige: 25, frontliners: 20 };
+  return { biomass: 500000, minerals: 500000, aevon: 25, frontliners: 20 };
 }
 
 function canBuildLinkGate() {
   const cost = getLinkGateCost();
   return !!state.frontline?.established
     && !state.linkGateBuilt
-    && state.tribute >= cost.prestige
+    && state.tribute >= cost.aevon
     && getDeployedFrontlinerCount() >= cost.frontliners
     && getResourceAmount('wood') >= cost.biomass
     && getResourceAmount('stone') >= cost.minerals;
@@ -687,7 +686,7 @@ function buildLinkGate() {
   if (!canBuildLinkGate()) return;
   const cost = getLinkGateCost();
   if (!spendResources(cost.biomass, cost.minerals)) return;
-  state.tribute -= cost.prestige;
+  state.tribute -= cost.aevon;
   const network = normalizeLinkNetwork(state);
   // Merge this planet's local resources into the shared network.
   network.wood = Math.max(0, (Number(network.wood) || 0) + Math.max(0, Number(state.wood) || 0));
@@ -725,6 +724,90 @@ function buyProsperityUpgrade(key) {
   log(`${def.name} upgraded to Lv ${state.prosperityUpgrades[key]}.`);
   render();
   saveGame();
+}
+
+function getAevonChainLevel(index) {
+  const i = Math.max(0, Math.min(AEVON_CHAIN_TIERS.length - 1, Math.floor(Number(index) || 0)));
+  const levels = Array.isArray(state.aevonChain) ? state.aevonChain : [];
+  return Math.max(0, Math.floor(Number(levels[i]) || 0));
+}
+
+function getAevonChainCost(index) {
+  const i = Math.max(0, Math.min(AEVON_CHAIN_TIERS.length - 1, Math.floor(Number(index) || 0)));
+  const tier = AEVON_CHAIN_TIERS[i];
+  const scale = Math.pow(1.6, getAevonChainLevel(i));
+  return {
+    aevon: Math.ceil(tier.aevon * scale),
+    biomass: Math.ceil(tier.biomass * scale),
+    minerals: Math.ceil(tier.minerals * scale)
+  };
+}
+
+function canBuyAevonChainTier(index) {
+  if (!state.frontline?.established) return false;
+  const i = Math.max(0, Math.min(AEVON_CHAIN_TIERS.length - 1, Math.floor(Number(index) || 0)));
+  if (i > 0 && getAevonChainLevel(i - 1) <= 0) return false;
+  const cost = getAevonChainCost(i);
+  return state.tribute >= cost.aevon
+    && getResourceAmount('wood') >= cost.biomass
+    && getResourceAmount('stone') >= cost.minerals;
+}
+
+function buyAevonChainTier(index) {
+  if (!canBuyAevonChainTier(index)) return;
+  const i = Math.max(0, Math.min(AEVON_CHAIN_TIERS.length - 1, Math.floor(Number(index) || 0)));
+  const cost = getAevonChainCost(i);
+  if (!spendResources(cost.biomass, cost.minerals)) return;
+  state.tribute -= cost.aevon;
+  if (!Array.isArray(state.aevonChain)) state.aevonChain = AEVON_CHAIN_TIERS.map(() => 0);
+  state.aevonChain[i] = getAevonChainLevel(i) + 1;
+  log(`Built ${AEVON_CHAIN_TIERS[i].name} (Lv ${state.aevonChain[i]}).`);
+  render();
+  saveGame();
+}
+
+function getAevonChainRate() {
+  const chambers = getAevonChainLevel(0);
+  const multiplier = 1 + getProsperityUpgradeLevel('production') * 0.1;
+  return chambers * AEVON_CHAIN_TIERS[0].rate * multiplier;
+}
+
+function simulateAevonChain(planet, dt, tributeTarget = state) {
+  if (!planet || typeof planet !== 'object' || !planet.frontline?.established) return;
+  if (!Array.isArray(planet.aevonChain) || planet.aevonChain.length < AEVON_CHAIN_TIERS.length) return;
+  const multiplier = 1 + getProsperityUpgradeLevel('production') * 0.1;
+  const chambers = Math.max(0, Math.floor(Number(planet.aevonChain[0]) || 0));
+  if (chambers > 0 && tributeTarget && typeof tributeTarget === 'object') {
+    tributeTarget.tribute = (Number(tributeTarget.tribute) || 0) + chambers * AEVON_CHAIN_TIERS[0].rate * multiplier * dt;
+  }
+  if (!Array.isArray(planet.aevonChainProgress) || planet.aevonChainProgress.length < AEVON_CHAIN_TIERS.length) {
+    planet.aevonChainProgress = AEVON_CHAIN_TIERS.map(() => 0);
+  }
+  // Run from the top down so freshly produced facilities feed the next step this tick.
+  for (let i = AEVON_CHAIN_TIERS.length - 1; i >= 1; i--) {
+    const level = Math.max(0, Math.floor(Number(planet.aevonChain[i]) || 0));
+    if (level <= 0) continue;
+    const produced = (Number(planet.aevonChainProgress[i]) || 0)
+      + dt * multiplier * level * AEVON_CHAIN_TIERS[i].rate;
+    const whole = Math.floor(produced);
+    planet.aevonChainProgress[i] = produced - whole;
+    if (whole > 0) {
+      planet.aevonChain[i - 1] = Math.max(0, Math.floor(Number(planet.aevonChain[i - 1]) || 0)) + whole;
+    }
+  }
+}
+
+function installAevonChainUI() {
+  const list = document.getElementById('aevonChainList');
+  if (!list || list.childElementCount) return;
+  AEVON_CHAIN_TIERS.forEach((tier, i) => {
+    const row = document.createElement('div');
+    row.className = 'skill-row aevon-chain-row';
+    row.innerHTML = `<div><strong>${tier.name}</strong> <span class="sub">(Lv <span id="aevonChainLevel${i}">0</span>)</span><br /><span class="sub">${tier.output}</span></div><button type="button" id="aevonChainBtn${i}">Build<span class="btn-cost" id="aevonChainCost${i}"></span></button>`;
+    const button = row.querySelector('button');
+    if (button) button.addEventListener('click', () => buyAevonChainTier(i));
+    list.appendChild(row);
+  });
 }
 
 const FRONTLINE_STAGES = [
@@ -894,6 +977,22 @@ function normalizePlanetSkills(target) {
   });
 }
 
+function normalizeAevonChain(target) {
+  if (!target || typeof target !== 'object') return;
+  const size = AEVON_CHAIN_TIERS.length;
+  const normalizeOne = (planet) => {
+    if (!planet || typeof planet !== 'object') return;
+    const levels = Array.isArray(planet.aevonChain) ? planet.aevonChain : [];
+    const progress = Array.isArray(planet.aevonChainProgress) ? planet.aevonChainProgress : [];
+    planet.aevonChain = Array.from({ length: size }, (_, i) =>
+      Math.max(0, Math.floor(Number(levels[i]) || 0)));
+    planet.aevonChainProgress = Array.from({ length: size }, (_, i) =>
+      Math.min(0.999999, Math.max(0, Number(progress[i]) || 0)));
+  };
+  normalizeOne(target);
+  Object.values(target.planetStates || {}).forEach(normalizeOne);
+}
+
 function normalizeLinkState(target) {
   if (!target || typeof target !== 'object') return;
   target.linkNetwork = normalizeLinkNetwork(target);
@@ -979,9 +1078,9 @@ function establishFrontlineCivilization() {
     f.flx = typeof f.flx === 'number' ? f.flx : Math.random() * 100;
     f.fly = 88 + Math.random() * 10;
   });
-  const reward = 2;
+  const reward = 1;
   state.tribute += reward;
-  log(`Civilization established! Front Liners join the new planetary society. +${reward} Prosperity awarded.`);
+  log(`Civilization established! Front Liners join the new planetary society. +${reward} Aevon awarded.`);
   render();
 }
 
@@ -1411,36 +1510,30 @@ function toggleAutoFrontliner() {
   render();
 }
 
-function getResearchCost() {
-  return 20 + state.research * 20 + state.planetIndex * 15;
-}
-
 function getLaunchCost() {
   const n = Math.max(0, Math.floor(Number(state.planetIndex) || 0));
-  // Steep by design: later launches are much easier when several established planets are linked.
+  const factor = (n + 1) * (n + 1);
+  // Research is gone: launch costs half of the old research + launch Aevon total,
+  // and half of the old biomass/mineral payload.
+  const oldAevon = 75 * factor;
+  const oldResearchTarget = 3 + n;
+  let oldResearchAevon = 0;
+  for (let r = 0; r < oldResearchTarget; r++) {
+    oldResearchAevon += 20 + r * 20 + n * 15;
+  }
   return {
-    prestige: 75 * (n + 1) * (n + 1),
-    biomass: 200000 * (n + 1) * (n + 1),
-    minerals: 200000 * (n + 1) * (n + 1)
+    aevon: Math.ceil((oldAevon + oldResearchAevon) / 2),
+    biomass: Math.ceil(200000 * factor / 2),
+    minerals: Math.ceil(200000 * factor / 2)
   };
 }
 
-function buyResearch() {
-  const cost = getResearchCost();
-  if (state.tribute < cost || state.research >= state.researchTarget) return;
-  state.tribute -= cost;
-  state.research += 1;
-  log(`Star Chart research complete (${state.research}/${state.researchTarget}).`);
-  render();
-  saveGame();
-}
-
 function launchNewPlanet() {
-  if (state.research < state.researchTarget || state.planetIndex >= PLANETS.length - 1) return;
+  if (state.planetIndex >= PLANETS.length - 1) return;
   const cost = getLaunchCost();
-  if (state.tribute < cost.prestige || getResourceAmount('wood') < cost.biomass || getResourceAmount('stone') < cost.minerals) return;
+  if (state.tribute < cost.aevon || getResourceAmount('wood') < cost.biomass || getResourceAmount('stone') < cost.minerals) return;
   if (!spendResources(cost.biomass, cost.minerals)) return;
-  state.tribute -= cost.prestige;
+  state.tribute -= cost.aevon;
   const nextIndex = state.planetIndex + 1;
   const isNewPlanet = !state.planetStates?.[nextIndex];
   captureCurrentPlanetState();
@@ -1582,7 +1675,7 @@ function tick(dt, options = {}) {
     }
   }
 
-  // Auto-gatherer via Prosperity (starts builds when affordable)
+  // Auto-gatherer (starts builds when affordable)
   if (state.autoGatherer && !state.workerBuild.active && canStartWorkerBuild()) {
     startWorkerBuild(true, offline);
   }
@@ -1601,13 +1694,14 @@ function tick(dt, options = {}) {
     }
   }
 
-  // Auto-frontliner via Prosperity (starts builds when affordable)
+  // Auto-frontliner (starts builds when affordable)
   if (state.autoFrontliner && !state.frontlinerBuild.active && canStartFrontlinerBuild()) {
     startFrontlinerBuild(true, offline);
   }
 
   updateFrontliners(dt);
   updateFrontlineProgress(dt, offline);
+  simulateAevonChain(state, dt, state);
 
   // Simulate non-active planets so they keep producing while you play elsewhere.
   if (!options.skipBackgroundPlanets) {
@@ -1644,14 +1738,14 @@ function tick(dt, options = {}) {
         state.fighting = false;
         state.frontliners.forEach(f => { f.phase = 'march_in'; });
         gainXp(40 * (state.planetIndex + 1));
-        emit("Resistance conquered! Establish civilization to begin producing Prosperity.");
+        emit("Resistance conquered! Establish civilization to begin producing Aevon.");
       }
     }
   } else {
     combatAccum = 0;
   }
 
-  // Each established planet produces 1 Prosperity every 10 minutes.
+  // Each established planet produces 1 Aevon every 10 minutes.
   const colonies = Math.max(0, Math.floor(Number(state.establishedPlanets) || 0));
   if (colonies > 0) {
     const productionRate = 1 + getProsperityUpgradeLevel('production') * 0.1;
@@ -1715,7 +1809,7 @@ function applyOfflineProgressSeconds(rawSeconds, source = "away") {
     signedDelta("Biomass", getResourceAmount('wood') - before.wood),
     signedDelta("Minerals", getResourceAmount('stone') - before.stone),
     signedDelta("XP", state.xp - before.xp),
-    signedDelta("Prosperity", state.tribute - before.tribute)
+    signedDelta("Aevon", state.tribute - before.tribute)
   ];
   deltas.forEach(part => {
     if (part) parts.push(part);
@@ -1937,8 +2031,8 @@ function render() {
   document.getElementById("tributeVal").textContent = Math.floor(state.tribute);
   const prosperityBox = document.getElementById('prosperityResBox');
   if (prosperityBox) {
-    const showProsperity = (Number(state.tribute) || 0) > 0 || (Number(state.establishedPlanets) || 0) > 0;
-    prosperityBox.hidden = !showProsperity;
+    const showAevon = (Number(state.tribute) || 0) > 0 || (Number(state.establishedPlanets) || 0) > 0;
+    prosperityBox.hidden = !showAevon;
   }
 
   const stepDurs = getStepDurations();
@@ -1995,12 +2089,6 @@ function render() {
   if (manualCarryBtn) {
     manualCarryBtn.disabled = getResourceAmount('wood') < manualCarryCost.wood || getResourceAmount('stone') < manualCarryCost.stone;
     manualCarryBtn.innerHTML = `Manual Miner Pouches<span class="btn-cost" id="manualCarryCost">${manualCarryCost.wood} Biomass + ${manualCarryCost.stone} Minerals • +1 carry (now ${getManualMinerCarry()})</span>`;
-  }
-  const manualSpeedCost = getManualMinerSpeedUpgradeCost();
-  const manualSpeedBtn = document.getElementById('manualSpeedBtn');
-  if (manualSpeedBtn) {
-    manualSpeedBtn.disabled = getResourceAmount('wood') < manualSpeedCost.wood || getResourceAmount('stone') < manualSpeedCost.stone;
-    manualSpeedBtn.innerHTML = `Manual Miner Boots<span class="btn-cost" id="manualSpeedCost">${manualSpeedCost.wood} Biomass + ${manualSpeedCost.stone} Minerals • -10% trip time (Lv ${state.manualMinerSpeedLevel || 0})</span>`;
   }
 
   const cannotQuarryYet = !state.quarryBuilt && !hasActiveGatherer();
@@ -2074,7 +2162,7 @@ function render() {
       : (state.fighting ? "Engage Resistance: ON" : "Engage Resistance: OFF");
   }
 
-  // Prosperity status
+  // Aevon status
   const tributeBar = document.getElementById("tributeBar");
   if (tributeBar) {
     const tribPct = (Number(state.establishedPlanets) || 0) > 0
@@ -2085,10 +2173,29 @@ function render() {
   const tributeTimerText = document.getElementById("tributeTimerText");
   if (tributeTimerText) {
     const colonies = Math.max(0, Math.floor(Number(state.establishedPlanets) || 0));
+    const chainRate = getAevonChainRate();
     tributeTimerText.textContent = colonies > 0
-      ? `${colonies} established planet(s) producing ${colonies} Prosperity every 10 minutes. Next payout in ${formatDuration(600 - (Number(state.prosperityProductionTimer) || 0))}.`
-      : "Establish a planet to begin earning Prosperity every 10 minutes.";
+      ? `${colonies} established planet(s) • ${colonies} Aevon every 10 minutes • Chain ${chainRate.toFixed(1)} Aevon/s. Next colony payout in ${formatDuration(600 - (Number(state.prosperityProductionTimer) || 0))}.`
+      : "Establish a planet to begin earning Aevon every 10 minutes.";
   }
+
+  const chainCard = document.getElementById('aevonChainCard');
+  if (chainCard) chainCard.hidden = !state.frontline?.established;
+  AEVON_CHAIN_TIERS.forEach((tier, i) => {
+    const levelEl = document.getElementById(`aevonChainLevel${i}`);
+    const button = document.getElementById(`aevonChainBtn${i}`);
+    const costEl = document.getElementById(`aevonChainCost${i}`);
+    if (!levelEl || !button || !costEl) return;
+    const level = getAevonChainLevel(i);
+    const cost = getAevonChainCost(i);
+    const locked = i > 0 && getAevonChainLevel(i - 1) <= 0;
+    levelEl.textContent = level;
+    button.disabled = !canBuyAevonChainTier(i);
+    button.innerHTML = `${locked ? 'Locked' : level > 0 ? 'Expand' : 'Build'}<span class="btn-cost" id="aevonChainCost${i}">${cost.aevon.toLocaleString()} Aevon + ${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals</span>`;
+    button.title = locked
+      ? `Build a ${AEVON_CHAIN_TIERS[i - 1].name} first`
+      : `${tier.output} Cost: ${cost.aevon.toLocaleString()} Aevon + ${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals`;
+  });
 
   const upgradesCard = document.getElementById('prosperityUpgradesCard');
   if (upgradesCard) upgradesCard.hidden = !state.frontline?.established;
@@ -2128,7 +2235,7 @@ function render() {
       if (linkGateStatus) linkGateStatus.textContent = '(Online)';
     } else {
       linkGateBtn.disabled = !canBuildLinkGate();
-      linkGateBtn.innerHTML = `Build Link Gate<span class="btn-cost">${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals • ${cost.prestige} Prosperity • ${cost.frontliners} deployed Front Liners</span>`;
+      linkGateBtn.innerHTML = `Build Link Gate<span class="btn-cost">${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals • ${cost.aevon.toLocaleString()} Aevon • ${cost.frontliners} deployed Front Liners</span>`;
       if (linkGateStatus) linkGateStatus.textContent = '(Not built)';
     }
   }
@@ -2151,7 +2258,7 @@ function render() {
   document.getElementById("skillComBtn").textContent = `Upgrade (${comCost} XP)`;
   document.getElementById("skillComBtn").disabled = state.xp < comCost;
 
-  // Prosperity & Prestige
+  // Aevon & launch
   const autoBtn = document.getElementById("autoGathererBtn");
   autoBtn.disabled = state.autoGathererOwned || state.frontline.stage < 1 || getResourceAmount('wood') < 50000 || getResourceAmount('stone') < 50000;
   document.getElementById("autoGathererCost").textContent = state.autoGathererOwned
@@ -2170,22 +2277,15 @@ function render() {
         : "100,000 Biomass + 100,000 Minerals (Auto-builds Front Liners on this planet)";
   }
 
-  const resCost = getResearchCost();
-  const resBtn = document.getElementById("researchBtn");
-  resBtn.disabled = state.tribute < resCost || state.research >= state.researchTarget;
-  document.getElementById("researchCost").textContent =
-    `${resCost} Prosperity • Progress: ${state.research} / ${state.researchTarget}`;
-
   const pBtn = document.getElementById("prestigeBtn");
   const hasNextPlanet = state.planetIndex < PLANETS.length - 1;
   const launchCost = getLaunchCost();
   pBtn.disabled = !hasNextPlanet
-    || state.research < state.researchTarget
-    || state.tribute < launchCost.prestige
+    || state.tribute < launchCost.aevon
     || getResourceAmount('wood') < launchCost.biomass
     || getResourceAmount('stone') < launchCost.minerals;
   document.getElementById("prestigeHint").textContent = hasNextPlanet
-    ? `Requires ${state.researchTarget} Star Chart Research • ${launchCost.prestige} Prosperity + ${launchCost.biomass.toLocaleString()} Biomass + ${launchCost.minerals.toLocaleString()} Minerals`
+    ? `${launchCost.aevon.toLocaleString()} Aevon + ${launchCost.biomass.toLocaleString()} Biomass + ${launchCost.minerals.toLocaleString()} Minerals`
     : "All nine planets are unlocked";
 
   // Front Line terraforming tab
@@ -2211,7 +2311,7 @@ function render() {
   if (flBar && flText) {
     if (fl.established) {
       flBar.style.width = "100%";
-      flText.textContent = "Civilization established. Front Liners have joined the planet. Upgrades coming later.";
+      flText.textContent = "Civilization established. Build the Aevon Production Chain below to scale output.";
     } else if (fl.stage >= 3) {
       flBar.style.width = "100%";
       flText.textContent = `Life seeded. Secure all 3 checkpoints (${securedCheckpoints}/3) and gather 50 Front Liners (${flCount}/50) to establish.`;
@@ -2261,7 +2361,7 @@ function render() {
     arkStartBtn.firstChild.textContent = maxed ? "Landing Crew (MAX)" : "Landing Crew";
     document.getElementById("arkWorkerStartCost").textContent = maxed
       ? `Maxed • +${level} starting worker(s) on new planets`
-      : `${cost} Prosperity • +1 starting worker (${level}/5)`;
+      : `${cost} Aevon • +1 starting worker (${level}/5)`;
   }
 }
 
@@ -2273,6 +2373,7 @@ state.highestUnlockedPlanet = Math.max(
 );
 state.planetStates = state.planetStates && typeof state.planetStates === 'object' ? state.planetStates : {};
 normalizePlanetSkills(state);
+normalizeAevonChain(state);
 normalizeAllFrontlineCheckpoints(state);
 normalizeLinkState(state);
 syncLinkedPlanetResources();
@@ -2298,6 +2399,7 @@ if (sessionStorage.getItem('symbiark.importNotice') === '1') {
   log('Save imported successfully.');
 }
 captureCurrentPlanetState();
+installAevonChainUI();
 render();
 renderArkPlanet();
 installLocalSpeedControls();

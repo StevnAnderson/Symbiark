@@ -31,7 +31,7 @@
         <div class="res-val c-xp" id="xpVal">0</div>
       </div>
       <div class="res-box" id="prosperityResBox" hidden>
-        <div class="res-label">Prosperity</div>
+        <div class="res-label">Aevon</div>
         <div class="res-val c-tribute" id="tributeVal">0</div>
       </div>
     </div>
@@ -74,7 +74,7 @@
         <div class="upgrade-list">
           <button id="arkWorkerStartBtn" onclick="buyArkWorkerStart()">
             Landing Crew
-            <span class="btn-cost" id="arkWorkerStartCost">5 Prosperity • +1 starting worker (0/5)</span>
+            <span class="btn-cost" id="arkWorkerStartCost">5 Aevon • +1 starting worker (0/5)</span>
           </button>
         </div>
       </div>
@@ -84,15 +84,9 @@
           <span>Star Charts &amp; Launch</span>
           <span class="sub">Prepare the next destination</span>
         </div>
-        <div class="btn-grid">
-          <button id="researchBtn" onclick="buyResearch()">
-            Research Star Chart
-            <span class="btn-cost" id="researchCost">2 Prosperity • Progress: 0 / 3</span>
-          </button>
-        </div>
         <button class="prestige-btn" id="prestigeBtn" onclick="launchNewPlanet()" disabled>
           Launch to Next Planet
-          <span class="btn-cost" id="prestigeHint">Requires 3 Star Chart Research</span>
+          <span class="btn-cost" id="prestigeHint">Costs Aevon + Biomass + Minerals</span>
         </button>
       </div>
 
@@ -248,7 +242,7 @@
           </button>
           <button id="autoGathererBtn" onclick="buyAutoGatherer()">
             Auto-Gatherer
-            <span class="btn-cost" id="autoGathererCost">1 Prosperity (Buys when affordable)</span>
+            <span class="btn-cost" id="autoGathererCost">50,000 Biomass + 50,000 Minerals (Buys when affordable)</span>
           </button>
           <button id="buyBaseBtn" onclick="buyBase()">
             + Mining Base
@@ -278,10 +272,6 @@
           <button id="manualCarryBtn" onclick="upgradeManualMinerCarry()">
             Manual Miner Pouches
             <span class="btn-cost" id="manualCarryCost">150 Biomass + 75 Minerals • +1 carry (now 5)</span>
-          </button>
-          <button id="manualSpeedBtn" onclick="upgradeManualMinerSpeed()">
-            Manual Miner Boots
-            <span class="btn-cost" id="manualSpeedCost">200 Biomass + 100 Minerals • -10% trip time</span>
           </button>
         </div>
       </div>
@@ -383,7 +373,7 @@
           </button>
           <button id="autoFrontlinerBtn" onclick="buyAutoFrontliner()">
             Auto-Frontliner
-            <span class="btn-cost" id="autoFrontlinerCost">2 Prosperity (Auto-builds front line)</span>
+            <span class="btn-cost" id="autoFrontlinerCost">100,000 Biomass + 100,000 Minerals (Auto-builds front line)</span>
           </button>
           <button id="toggleAutoFrontlinerBtn" onclick="toggleAutoFrontliner()" disabled>
             Auto: OFF
@@ -404,19 +394,27 @@
           </div>
         </div>
         <div class="sub" style="margin-top: 4px;" id="tributeTimerText">
-          Establish the Front Line to earn Prosperity.
+          Establish the Front Line to earn Aevon.
         </div>
+      </div>
+
+      <div class="card" id="aevonChainCard" hidden>
+        <div class="card-title">
+          <span>Aevon Production Chain</span>
+          <span class="sub">Seven facilities • each tier builds the tier below it</span>
+        </div>
+        <div id="aevonChainList"></div>
       </div>
 
       <div class="card" id="prosperityUpgradesCard" hidden>
         <div class="card-title">
-          <span>Prosperity Upgrades</span>
+          <span>Aevon Upgrades</span>
           <span class="sub" id="prosperityUpgradeAvailability">Establish this planet to unlock</span>
         </div>
         <div class="skill-row">
           <div>
-            <strong>Prosperity Networks</strong> <span class="sub">(Lv <span id="productionUpgradeLevel">0</span>)</span><br />
-            <span class="sub">Increase Prosperity production rate by 10% per level.</span>
+            <strong>Aevon Networks</strong> <span class="sub">(Lv <span id="productionUpgradeLevel">0</span>)</span><br />
+            <span class="sub">Increase Aevon production rate by 10% per level.</span>
           </div>
           <button id="productionUpgradeBtn" onclick="buyProsperityUpgrade('production')">Upgrade</button>
         </div>
