@@ -47,6 +47,17 @@ run('state.linkGateBuilt = false; state.wood = D(5)');
 equal('getAvailableResource(0, "wood")', 5);
 assert.equal(run('spendResource(0, "wood", 6)'), false);
 
+run(`state.tribute = D(100);
+  state.planetStates[1].tribute = D(500);
+  state.planetStates[2].tribute = D(200);`);
+equal('getAvailableResource(0, "aevon")', 100);
+run('state.linkGateBuilt = true');
+equal('getAvailableResource(0, "aevon")', 170);
+assert.equal(run('spendResource(0, "aevon", 160)'), true);
+equal('state.tribute', 0);
+equal('state.planetStates[1].tribute', 450);
+equal('state.planetStates[2].tribute', 190);
+
 const storageContext = vm.createContext({
   Decimal,
   window: { addEventListener() {} },
@@ -62,9 +73,35 @@ storageContext.oldSave = {
   }
 };
 const migrated = vm.runInContext('migrateSave(oldSave)', storageContext);
-assert.equal(migrated.version, 13);
+assert.equal(migrated.version, 14);
 assert.ok(new Decimal(migrated.state.wood).eq(300));
 assert.ok(new Decimal(migrated.state.planetStates[1].wood).eq(300));
 assert.ok(new Decimal(migrated.state.planetStates[2].stone).eq(200));
 assert.equal(migrated.state.linkShareRate, 0.10);
+storageContext.oldAevonSave = {
+  version: 13,
+  state: {
+    planetIndex: 1, tribute: 12345, prosperityProductionTimer: 321,
+    planetStates: { 0: { linkGateBuilt: true }, 1: { linkGateBuilt: true } }
+  }
+};
+const aevonSave = vm.runInContext('migrateSave(oldAevonSave)', storageContext);
+assert.ok(new Decimal(aevonSave.state.tribute).eq(12345));
+assert.ok(new Decimal(aevonSave.state.planetStates[0].tribute).eq(0));
+assert.ok(new Decimal(aevonSave.state.planetStates[1].tribute).eq(12345));
+assert.equal(aevonSave.state.planetStates[1].prosperityProductionTimer, 321);
+
+vm.runInContext(game.slice(game.indexOf('function createGatherer('), game.indexOf('function getBaseBoostMultiplier(')), context);
+run(`function render() {} function saveGame() {} function log() {}
+  state.linkGateBuilt = false;
+  state.frontline.established = true;
+  state.tribute = D(20);
+  state.gatherers = Array.from({ length: 12 }, () => createGatherer('wood'));
+  buyUpgradedGatherer();`);
+equal('state.tribute', 10);
+assert.equal(run('state.gatherers.length'), 3);
+assert.equal(run('state.gatherers.filter(g => g.upgraded).length'), 1);
+run('buyUpgradedGatherer()');
+assert.equal(run('state.gatherers.length'), 3);
+equal('state.tribute', 10);
 console.log('Link stockpile tests passed.');

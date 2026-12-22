@@ -1,7 +1,7 @@
-const SAVE_VERSION = 13;
+const SAVE_VERSION = 14;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v13" : "symbiark.save.v13";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11", "symbiark.save.dev.v12"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11", "symbiark.save.v12"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v14" : "symbiark.save.v14";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11", "symbiark.save.dev.v12", "symbiark.save.dev.v13"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11", "symbiark.save.v12", "symbiark.save.v13"];
 
 let lastSavedAt = 0;
 let suppressSaves = false;
@@ -22,13 +22,13 @@ function decOrZero(value) {
 
 function normalizeSaveResources(saveState) {
   if (!saveState || typeof saveState !== "object") return;
-  ["wood", "stone"].forEach(key => {
+  ["wood", "stone", "tribute"].forEach(key => {
     saveState[key] = decOrZero(saveState[key]);
   });
   if (!saveState.planetStates || typeof saveState.planetStates !== "object") return;
   Object.values(saveState.planetStates).forEach(planet => {
     if (!planet || typeof planet !== "object") return;
-    ["wood", "stone"].forEach(key => { planet[key] = decOrZero(planet[key]); });
+    ["wood", "stone", "tribute"].forEach(key => { planet[key] = decOrZero(planet[key]); });
   });
 }
 
@@ -327,6 +327,21 @@ function migrateSave(save) {
 
     save.state.linkNetwork = { wood: new Decimal(0), stone: new Decimal(0), __migratedSplit: true };
     save.version = 13;
+  }
+
+  // v13 -> v14: Aevon was global. Keep the existing balance on the active
+  // planet once, then produce and share each planet's own stockpile.
+  if (save.version < 14) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    const self = Math.max(0, Math.floor(Number(save.state.planetIndex) || 0));
+    save.state.tribute = decOrZero(save.state.tribute);
+    save.state.prosperityProductionTimer = Math.max(0, Number(save.state.prosperityProductionTimer) || 0);
+    for (const [key, planet] of Object.entries(save.state.planetStates || {})) {
+      if (!planet || typeof planet !== "object") continue;
+      planet.tribute = Number(key) === self ? save.state.tribute : new Decimal(0);
+      planet.prosperityProductionTimer = Number(key) === self ? save.state.prosperityProductionTimer : 0;
+    }
+    save.version = 14;
   }
 
   // Checkpoints were added after v8 without changing the save version. Older saves

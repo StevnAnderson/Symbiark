@@ -751,6 +751,11 @@ button:disabled {
 .worker.facing-back {
   background-image: url("../assets/worker-back.png");
 }
+.worker.upgraded-gatherer {
+  width: 42px;
+  height: 42px;
+  background-image: url("../assets/upgraded-gatherer.png");
+}
 .worker.wood { filter: drop-shadow(0 0 2px rgba(88, 211, 104, 0.9)); }
 .worker.stone { filter: drop-shadow(0 0 2px rgba(203, 213, 225, 0.9)); }
 .worker.carrying::after {

@@ -36,6 +36,7 @@
       <div class="res-box" id="prosperityResBox" hidden>
         <div class="res-label">Aevon</div>
         <div class="res-val c-tribute" id="tributeVal">0</div>
+        <div class="res-sub" id="aevonBreakdown" hidden></div>
       </div>
     </div>
   </header>
@@ -429,6 +430,13 @@
         </div>
         <div class="skill-row">
           <div>
+            <strong>Upgraded Gatherer</strong><br />
+            <span class="sub">Replace 10 normal gatherers with one that carries 15× the normal amount per trip.</span>
+          </div>
+          <button id="upgradedGathererBtn" onclick="buyUpgradedGatherer()">Convert<span class="btn-cost" id="upgradedGathererCost">10 normal gatherers + 10 Aevon</span></button>
+        </div>
+        <div class="skill-row">
+          <div>
             <strong>Aevon Networks</strong> <span class="sub">(Lv <span id="productionUpgradeLevel">0</span>)</span><br />
             <span class="sub">Increase Aevon production rate by 10% per level.</span>
           </div>
@@ -465,7 +473,7 @@
         <div class="skill-row">
           <div>
             <strong>Link Gate</strong> <span class="sub" id="linkGateStatus">(Not built)</span><br />
-            <span class="sub">Linked planets can spend 100% of their own stockpile plus <span id="linkShareRateLabel">10%</span> of each linked planet's stockpile. Widen access step by step.</span><br />
+            <span class="sub">Spend 100% of local Biomass, Minerals, and Aevon plus <span id="linkShareRateLabel">10%</span> of each linked planet's stockpile. Widen access step by step.</span><br />
             <span class="sub" id="linkShareUpgradeStatus">Build a Link Gate to upgrade access.</span>
           </div>
           <button id="buildLinkGateBtn" onclick="buildLinkGate()">Build Link Gate</button>
