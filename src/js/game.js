@@ -2289,7 +2289,14 @@ function renderScene(stepDurs) {
       depositing = true;
     }
 
-    el.className = `worker ${g.resource}${g.upgraded ? " upgraded-gatherer" : ""}${carrying ? " carrying" : ""}${depositing ? " depositing" : ""}${faceLeft ? " face-left" : ""}${facingBack ? " facing-back" : ""}`;
+    // The upgraded front image faces left and its rear image faces right.
+    // Outbound trips move down toward a node; returns move up toward the base.
+    const upgradedMirrored = g.upgraded && target.x > base.x;
+    if (g.upgraded) {
+      faceLeft = false;
+      facingBack = g.step >= 2;
+    }
+    el.className = `worker ${g.resource}${g.upgraded ? " upgraded-gatherer" : ""}${upgradedMirrored ? " upgraded-mirrored" : ""}${carrying ? " carrying" : ""}${depositing ? " depositing" : ""}${faceLeft ? " face-left" : ""}${facingBack ? " facing-back" : ""}`;
     el.style.left = `${x + spreadX}%`;
     el.style.top = `${y + spreadY}%`;
     const resourceName = g.resource === "stone" ? "minerals" : "biomass";
