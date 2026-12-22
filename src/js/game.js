@@ -110,6 +110,7 @@ const state = {
   // Manual miners spawned by tapping resource nodes (separate from auto gatherers)
   manualMiners: [],
   manualMinerCarryLevel: 0,
+  humanCarryLevel: 0,
   // Established planets can build these facilities to compound Aevon production.
   // Purchased levels are tracked separately so free auto-created levels do not raise costs.
   aevonChain: AEVON_CHAIN_TIERS.map(() => 0),
@@ -144,6 +145,16 @@ function formatDec(v) {
   const n = d.toNumber();
   if (Number.isFinite(n)) return Math.floor(n).toLocaleString();
   return d.toStringWithDecimalPlaces(0);
+}
+
+function formatAevon(value) {
+  const n = Math.max(0, Number(value) || 0);
+  if (!Number.isFinite(n)) return '∞';
+  if (n < 1e6) return Math.floor(n).toLocaleString();
+  if (n >= 1e13) return n.toExponential(1).replace('e+', 'e');
+  const [scale, suffix] = n >= 1e12 ? [1e12, 'T'] : n >= 1e9 ? [1e9, 'B'] : [1e6, 'M'];
+  const scaled = Math.floor(n / scale * 100) / 100;
+  return scaled.toFixed(2).replace(/0$/, '').replace(/\.0$/, '.0') + suffix;
 }
 
 function normalizeResourceState(target) {
@@ -508,7 +519,7 @@ const PLANET_STATE_KEYS = [
   'frontlinerBuildSpeedLevel', 'fighting', 'conquered', 'enemyMaxHp', 'enemyHp', 'enemyDps',
   'autoGathererOwned', 'autoGatherer', 'autoFrontlinerOwned', 'autoFrontliner', 'research',
   'researchTarget', 'linkGateBuilt', 'frontline', 'gatherers', 'skills',
-  'manualMiners', 'manualMinerCarryLevel', 'baseBoostSeconds',
+  'manualMiners', 'manualMinerCarryLevel', 'humanCarryLevel', 'baseBoostSeconds',
   'aevonChain', 'aevonChainProgress', 'aevonChainPurchased'
 ];
 
@@ -540,6 +551,7 @@ function createPlanetState(index) {
     gatherers: Array.from({ length: startingWorkers }, () => createGatherer('wood')),
     manualMiners: [],
     manualMinerCarryLevel: 0,
+    humanCarryLevel: 0,
     baseBoostSeconds: 0,
     aevonChain: AEVON_CHAIN_TIERS.map(() => 0),
     aevonChainProgress: AEVON_CHAIN_TIERS.map(() => 0),
@@ -634,8 +646,48 @@ function activateBaseBoost() {
   render();
 }
 
+let baseBoostKeyHeld = false;
+window.addEventListener('keydown', event => {
+  const target = event.target;
+  const editing = target?.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target?.tagName || '')
+    || (target?.tagName === 'INPUT' && !/^(range|button|checkbox|radio)$/.test(target.type));
+  if (event.key.toLowerCase() !== 'm' || event.ctrlKey || event.altKey || event.metaKey
+      || editing) return;
+  event.preventDefault();
+  if (!baseBoostKeyHeld) {
+    baseBoostKeyHeld = true;
+    activateBaseBoost();
+  }
+});
+window.addEventListener('keyup', event => {
+  if (event.key.toLowerCase() === 'm') baseBoostKeyHeld = false;
+});
+window.addEventListener('blur', () => { baseBoostKeyHeld = false; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) baseBoostKeyHeld = false;
+});
+
 function getManualMinerCarry() {
-  return 5 + Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0));
+  const base = 5 + Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0));
+  return D(base).times(D(1.25).pow(getHumanCarryLevel()));
+}
+
+function getHumanCarryLevel() {
+  return Math.max(0, Math.floor(Number(state.humanCarryLevel) || 0));
+}
+
+function getHumanCarryCost() {
+  const scale = D(2).pow(getHumanCarryLevel());
+  return { wood: scale.times(250), stone: scale.times(125) };
+}
+
+function upgradeHumanCarry() {
+  const cost = getHumanCarryCost();
+  if (!spendResources(cost.wood, cost.stone)) return;
+  state.humanCarryLevel = getHumanCarryLevel() + 1;
+  log('Human Gatherers trained to carry 25% more per trip.');
+  render();
+  saveGame();
 }
 
 function getManualMinerStepDurations() {
@@ -1876,6 +1928,7 @@ function tick(dt, options = {}) {
   const offline = Boolean(options.offline);
   const wallDt = Number.isFinite(options.wallDt) ? options.wallDt : dt;
   const emit = offline ? () => {} : log;
+  if (baseBoostKeyHeld && !offline) state.baseBoostSeconds = 5;
   if (state.baseBoostSeconds > 0) {
     state.baseBoostSeconds = Math.max(0, (Number(state.baseBoostSeconds) || 0) - dt);
   }
@@ -2289,7 +2342,7 @@ function render() {
   const stoneSub = document.getElementById("stoneBreakdown");
   if (stoneSub) stoneSub.textContent = `(local: ${formatDec(stoneBreakdown.local)} + Linked planets: ${formatDec(stoneBreakdown.linked)})`;
   document.getElementById("xpVal").textContent = Math.floor(state.xp);
-  document.getElementById("tributeVal").textContent = Math.floor(state.tribute);
+  document.getElementById("tributeVal").textContent = formatAevon(state.tribute);
   const prosperityBox = document.getElementById('prosperityResBox');
   if (prosperityBox) {
     const showAevon = (Number(state.tribute) || 0) > 0 || (Number(state.establishedPlanets) || 0) > 0;
@@ -2352,7 +2405,13 @@ function render() {
   const manualCarryBtn = document.getElementById('manualCarryBtn');
   if (manualCarryBtn) {
     manualCarryBtn.disabled = getResourceAmount('wood').lt(D(manualCarryCost.wood)) || getResourceAmount('stone').lt(D(manualCarryCost.stone));
-    manualCarryBtn.innerHTML = `Manual Miner Pouches<span class="btn-cost" id="manualCarryCost">${manualCarryCost.wood} Biomass + ${manualCarryCost.stone} Minerals • +1 carry (now ${getManualMinerCarry()})</span>`;
+    manualCarryBtn.innerHTML = `Manual Miner Pouches<span class="btn-cost" id="manualCarryCost">${manualCarryCost.wood} Biomass + ${manualCarryCost.stone} Minerals • +1 base carry (now ${getManualMinerCarry().toString()})</span>`;
+  }
+  const humanCost = getHumanCarryCost();
+  const humanBtn = document.getElementById('humanCarryBtn');
+  if (humanBtn) {
+    humanBtn.disabled = getResourceAmount('wood').lt(humanCost.wood) || getResourceAmount('stone').lt(humanCost.stone);
+    humanBtn.innerHTML = `Human Carry Training<span class="btn-cost">${formatDec(humanCost.wood)} Biomass + ${formatDec(humanCost.stone)} Minerals • ×1.25 carry (Lv ${getHumanCarryLevel()})</span>`;
   }
 
   const cannotQuarryYet = !state.quarryBuilt && !hasActiveGatherer();
@@ -2455,10 +2514,10 @@ function render() {
     const locked = i > 0 && getAevonChainLevel(i - 1) <= 0;
     levelEl.textContent = level;
     button.disabled = !canBuyAevonChainTier(i);
-    button.innerHTML = `${locked ? 'Locked' : level > 0 ? 'Expand' : 'Build'}<span class="btn-cost" id="aevonChainCost${i}">${cost.aevon.toLocaleString()} Aevon + ${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals</span>`;
+    button.innerHTML = `${locked ? 'Locked' : level > 0 ? 'Expand' : 'Build'}<span class="btn-cost" id="aevonChainCost${i}">${formatAevon(cost.aevon)} Aevon + ${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals</span>`;
     button.title = locked
       ? `Build a ${AEVON_CHAIN_TIERS[i - 1].name} first`
-      : `${tier.output} Cost: ${cost.aevon.toLocaleString()} Aevon + ${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals`;
+      : `${tier.output} Cost: ${formatAevon(cost.aevon)} Aevon + ${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals`;
   });
 
   const upgradesCard = document.getElementById('prosperityUpgradesCard');
@@ -2485,7 +2544,7 @@ function render() {
     levelEl.textContent = level;
     if (typeof cost.aevon === 'number') {
       button.disabled = !state.frontline?.established || state.tribute < cost.aevon;
-      button.innerHTML = `Upgrade<span class="btn-cost">${cost.aevon.toLocaleString()} Aevon</span>`;
+      button.innerHTML = `Upgrade<span class="btn-cost">${formatAevon(cost.aevon)} Aevon</span>`;
     } else {
       button.disabled = !state.frontline?.established
         || getDeployedFrontlinerCount() < cost.frontliners
@@ -2506,7 +2565,7 @@ function render() {
       if (linkGateStatus) linkGateStatus.textContent = '(Online)';
     } else {
       linkGateBtn.disabled = !canBuildLinkGate();
-      linkGateBtn.innerHTML = `Build Link Gate<span class="btn-cost">${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals • ${cost.aevon.toLocaleString()} Aevon • ${cost.frontliners} deployed Front Liners</span>`;
+      linkGateBtn.innerHTML = `Build Link Gate<span class="btn-cost">${cost.biomass.toLocaleString()} Biomass + ${cost.minerals.toLocaleString()} Minerals • ${formatAevon(cost.aevon)} Aevon • ${cost.frontliners} deployed Front Liners</span>`;
       if (linkGateStatus) linkGateStatus.textContent = '(Not built)';
     }
   }
@@ -2572,7 +2631,7 @@ function render() {
     || getResourceAmount('wood').lt(D(launchCost.biomass))
     || getResourceAmount('stone').lt(D(launchCost.minerals));
   document.getElementById("prestigeHint").textContent = hasNextPlanet
-    ? `${launchCost.aevon.toLocaleString()} Aevon + ${launchCost.biomass.toLocaleString()} Biomass + ${launchCost.minerals.toLocaleString()} Minerals`
+    ? `${formatAevon(launchCost.aevon)} Aevon + ${launchCost.biomass.toLocaleString()} Biomass + ${launchCost.minerals.toLocaleString()} Minerals`
     : "All nine planets are unlocked";
 
   // Front Line terraforming tab

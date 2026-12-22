@@ -179,7 +179,7 @@
             id="baseStructure"
             role="button"
             tabindex="0"
-            title="Tap for +100% gather speed (5s)"
+            title="Click for double gather speed (5s), or hold M"
             onclick="activateBaseBoost()"
             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();activateBaseBoost();}"
           >
@@ -204,7 +204,7 @@
         <div class="scene-legend">
           <span><span class="dot wood"></span>Biomass gatherer</span>
           <span><span class="dot stone"></span>Mineral gatherer</span>
-          <span class="sub" id="sceneHint">Tap the base to double gather speed for 5s. Tap a resource to send a manual miner, or hold it to keep gathering.</span>
+          <span class="sub" id="sceneHint">Click the base or hold M to double gather speed. Tap a resource to send a manual miner, or hold it to keep gathering.</span>
         </div>
         <div class="assign-control">
           <div class="assign-header">
@@ -272,9 +272,22 @@
             Front Line Drills
             <span class="btn-cost" id="frontlinerSpeedCost">80 Biomass + 40 Minerals • -15% front line build time</span>
           </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Human Gatherers</span>
+          <span class="sub">Local improvements for manual gathering</span>
+        </div>
+        <div class="btn-grid">
           <button id="manualCarryBtn" onclick="upgradeManualMinerCarry()">
             Manual Miner Pouches
-            <span class="btn-cost" id="manualCarryCost">150 Biomass + 75 Minerals • +1 carry (now 5)</span>
+            <span class="btn-cost" id="manualCarryCost">150 Biomass + 75 Minerals • +1 base carry</span>
+          </button>
+          <button id="humanCarryBtn" onclick="upgradeHumanCarry()">
+            Human Carry Training
+            <span class="btn-cost" id="humanCarryCost">250 Biomass + 125 Minerals • ×1.25 carry</span>
           </button>
         </div>
       </div>
