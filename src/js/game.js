@@ -647,13 +647,22 @@ function activateBaseBoost() {
 }
 
 let baseBoostKeyHeld = false;
+let humanGathererKeyHeld = false;
 window.addEventListener('keydown', event => {
   const target = event.target;
   const editing = target?.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target?.tagName || '')
     || (target?.tagName === 'INPUT' && !/^(range|button|checkbox|radio)$/.test(target.type));
-  if (event.key.toLowerCase() !== 'm' || event.ctrlKey || event.altKey || event.metaKey
-      || editing) return;
+  const key = event.key.toLowerCase();
+  if ((key !== 'm' && key !== 'n') || event.ctrlKey || event.altKey || event.metaKey || editing) return;
   event.preventDefault();
+  if (key === 'n') {
+    if (!humanGathererKeyHeld) {
+      humanGathererKeyHeld = true;
+      spawnManualMiner('wood');
+      spawnManualMiner('stone');
+    }
+    return;
+  }
   if (!baseBoostKeyHeld) {
     baseBoostKeyHeld = true;
     activateBaseBoost();
@@ -661,10 +670,15 @@ window.addEventListener('keydown', event => {
 });
 window.addEventListener('keyup', event => {
   if (event.key.toLowerCase() === 'm') baseBoostKeyHeld = false;
+  if (event.key.toLowerCase() === 'n') humanGathererKeyHeld = false;
 });
-window.addEventListener('blur', () => { baseBoostKeyHeld = false; });
+function releaseGathererKeys() {
+  baseBoostKeyHeld = false;
+  humanGathererKeyHeld = false;
+}
+window.addEventListener('blur', releaseGathererKeys);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) baseBoostKeyHeld = false;
+  if (document.hidden) releaseGathererKeys();
 });
 
 function getManualMinerCarry() {
@@ -1917,7 +1931,7 @@ function tickManualMiners(dt, offline = false) {
   // A held resource keeps a fresh miner walking as soon as the previous trip finishes.
   if (!offline) {
     for (const resource of ['wood', 'stone']) {
-      if (completed[resource] > 0 && isResourceHeld(resource) && !hasActiveManualMiner(resource)) {
+      if (completed[resource] > 0 && (isResourceHeld(resource) || humanGathererKeyHeld) && !hasActiveManualMiner(resource)) {
         spawnManualMiner(resource);
       }
     }
@@ -1931,6 +1945,11 @@ function tick(dt, options = {}) {
   if (baseBoostKeyHeld && !offline) state.baseBoostSeconds = 5;
   if (state.baseBoostSeconds > 0) {
     state.baseBoostSeconds = Math.max(0, (Number(state.baseBoostSeconds) || 0) - dt);
+  }
+  if (humanGathererKeyHeld && !offline) {
+    for (const resource of ['wood', 'stone']) {
+      if (!hasActiveManualMiner(resource)) spawnManualMiner(resource);
+    }
   }
   tickManualMiners(dt, offline);
   const durations = getStepDurations();
