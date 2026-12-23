@@ -412,57 +412,86 @@ button:disabled {
 }
 .solar-system-hotspot {
   position: absolute;
-  width: 10%;
-  aspect-ratio: 1;
+  width: var(--planet-width);
+  aspect-ratio: var(--planet-ratio);
   padding: 0;
-  border: 1px solid rgba(186, 230, 253, 0.35);
+  border: 0;
   border-radius: 50%;
-  background: rgba(8, 15, 30, 0.18);
+  background: transparent;
   color: #fff;
-  text-align: center;
   transform: translate(-50%, -50%);
   z-index: 1;
-  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  transition: filter 0.15s ease;
+}
+.solar-system-hotspot.is-unexplored {
+  background: transparent var(--planet-art) center / 100% 100% no-repeat;
 }
 .solar-system-hotspot > span {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: grid;
   place-items: center;
-  width: clamp(20px, 3vw, 30px);
+  width: clamp(18px, 2.5vw, 28px);
   aspect-ratio: 1;
-  margin: auto;
   border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 50%;
-  background: rgba(7, 13, 26, 0.85);
-  font-size: 13px;
+  background: rgba(7, 13, 26, 0.9);
+  font-size: clamp(10px, 1.3vw, 13px);
   line-height: 1;
   font-weight: 800;
   text-shadow: 0 1px 3px #000;
 }
+.solar-system-hotspot::before,
+.solar-system-hotspot::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  display: none;
+}
+.solar-system-hotspot.is-established::before {
+  display: block;
+  top: -5%;
+  left: 30%;
+  width: 40%;
+  height: 35%;
+  background: url("../assets/solar-skyline-icon.png") center / contain no-repeat;
+  filter: drop-shadow(0 0 2px #a5cce3);
+}
+.solar-system-hotspot.has-link-gate::after {
+  display: block;
+  top: 38%;
+  right: 0;
+  width: 24%;
+  aspect-ratio: 1;
+  border: 1px solid #72c9ef;
+  border-radius: 50%;
+  background: #101c30 url("../assets/solar-link-icon.png") center / 72% 72% no-repeat;
+}
 .solar-system-hotspot:hover:not(:disabled),
 .solar-system-hotspot:focus-visible,
 .solar-system-hotspot.is-current {
-  background: rgba(56, 189, 248, 0.25);
-  border-color: #7dd3fc;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.75);
-  outline: none;
+  filter: drop-shadow(0 0 5px #7dd3fc);
+  outline: 2px solid #7dd3fc;
+  outline-offset: 1px;
 }
 .solar-system-hotspot:active:not(:disabled) {
   transform: translate(-50%, -50%);
 }
 .solar-system-hotspot:disabled {
-  opacity: 0.22;
-  filter: grayscale(1);
+  opacity: 1;
   cursor: not-allowed;
 }
-.solar-p1 { left: 64.73%; top: 57.29%; }
-.solar-p2 { left: 33.33%; top: 37.37%; }
-.solar-p3 { left: 50%; top: 13.02%; }
-.solar-p4 { left: 68.08%; top: 29.95%; }
-.solar-p5 { left: 24.26%; top: 62.76%; }
-.solar-p6 { left: 33.48%; top: 87.24%; }
-.solar-p7 { left: 84.45%; top: 48.83%; }
-.solar-p8 { left: 15.77%; top: 26.04%; }
-.solar-p9 { left: 89.66%; top: 71.61%; }
+.solar-p1 { --planet-art: url("../assets/solar-silhouette-1.png"); --planet-width: 6.84524%; --planet-ratio: 46 / 46; left: 64.73214%; top: 57.93651%; }
+.solar-p2 { --planet-art: url("../assets/solar-silhouette-2.png"); --planet-width: 7.44048%; --planet-ratio: 50 / 50; left: 33.48214%; top: 38.35979%; }
+.solar-p3 { --planet-art: url("../assets/solar-silhouette-3.png"); --planet-width: 9.07738%; --planet-ratio: 61 / 61; left: 50.00000%; top: 13.49206%; }
+.solar-p4 { --planet-art: url("../assets/solar-silhouette-4.png"); --planet-width: 9.07738%; --planet-ratio: 61 / 61; left: 67.85714%; top: 30.42328%; }
+.solar-p5 { --planet-art: url("../assets/solar-silhouette-5.png"); --planet-width: 10.26786%; --planet-ratio: 69 / 69; left: 24.40476%; top: 65.21164%; }
+.solar-p6 { --planet-art: url("../assets/solar-silhouette-6.png"); --planet-width: 11.16071%; --planet-ratio: 75 / 75; left: 33.11012%; top: 88.22751%; }
+.solar-p7 { --planet-art: url("../assets/solar-silhouette-7.png"); --planet-width: 11.01190%; --planet-ratio: 74 / 74; left: 84.67262%; top: 49.60317%; }
+.solar-p8 { --planet-art: url("../assets/solar-silhouette-8.png"); --planet-width: 17.85714%; --planet-ratio: 120 / 92; left: 15.84821%; top: 27.24868%; }
+.solar-p9 { --planet-art: url("../assets/solar-silhouette-9.png"); --planet-width: 10.71429%; --planet-ratio: 72 / 72; left: 89.65774%; top: 74.07407%; }
+
 .local-speed-controls label {
   display: block;
   margin-bottom: 6px;

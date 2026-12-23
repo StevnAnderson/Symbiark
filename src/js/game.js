@@ -770,18 +770,34 @@ function navigateToSolarPlanet(index) {
   switchTab('planet');
 }
 
+function getSolarPlanetStatus(index) {
+  const unlocked = index <= state.highestUnlockedPlanet;
+  const planet = unlocked ? getPlanetStateRef(index) : null;
+  return {
+    unlocked,
+    established: !!planet?.frontline?.established,
+    linkGate: !!planet?.linkGateBuilt
+  };
+}
+
 function renderSolarSystem() {
   const currentName = document.getElementById('solarCurrentPlanetName');
   if (currentName) currentName.textContent = `Currently at ${PLANETS[state.planetIndex] || `Deep Sector ${state.planetIndex + 1}`}`;
   document.querySelectorAll('.solar-system-hotspot').forEach(button => {
     const index = Number(button.dataset.planet);
-    const unlocked = index <= state.highestUnlockedPlanet;
+    const { unlocked, established, linkGate } = getSolarPlanetStatus(index);
     const current = index === state.planetIndex;
     button.disabled = !unlocked;
     button.classList.toggle('is-current', current);
+    button.classList.toggle('is-unexplored', !unlocked);
+    button.classList.toggle('is-established', established);
+    button.classList.toggle('has-link-gate', linkGate);
+    const status = !unlocked ? 'Unexplored, locked'
+      : linkGate ? 'Link Gate built'
+        : established ? 'Established' : 'Unlocked';
     button.title = unlocked
-      ? `${PLANETS[index]}${current ? ' — Current planet' : ' — Travel here'}`
-      : `${PLANETS[index]} — Locked`;
+      ? `${PLANETS[index]} — ${status}${current ? ' — Current planet' : ' — Travel here'}`
+      : `${PLANETS[index]} — ${status}`;
     button.setAttribute('aria-label', button.title);
     if (current) button.setAttribute('aria-current', 'location');
     else button.removeAttribute('aria-current');
