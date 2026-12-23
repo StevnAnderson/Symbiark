@@ -1,0 +1,9 @@
+In this game we used a tiered notation to keep numbers from taking too much screen space. 
+
+0-999 = standard notation
+1,000-999,999,999,999,999 = Compact notation
+1,000,000,000,000,000+ = Scientific notation
+
+For example, multiplying by 10 repeatedly gives you:
+
+1, 10, 100, 1K, 10K, 100K, 1M, 10M, 100M, 1B, 10B, 100B, 1T, 10T, 100T, 1.0e15, 1.0e16 ... etc
