@@ -456,6 +456,14 @@ function cycleTab(dir) {
   switchTab(TAB_ORDER[next]);
 }
 
+const UPGRADE_HOLD_SELECTOR = [
+  '#arkWorkerStartBtn', '#skillLogBtn', '#skillIndBtn', '#skillComBtn',
+  '#workerSpeedBtn', '#frontlinerSpeedBtn', '#manualCarryBtn', '#humanCarryBtn',
+  '#upgradedGathererBtn', '#productionUpgradeBtn', '#gathererInflationUpgradeBtn',
+  '#frontlinerInflationUpgradeBtn', '#biomassAccelUpgradeBtn', '#mineralAccelUpgradeBtn',
+  '#upgradeLinkShareBtn', 'button[id^="aevonChainBtn"]'
+].join(',');
+
 function installSwipeTabNavigation() {
   if (document.documentElement.dataset.swipeTabs === '1') return;
   document.documentElement.dataset.swipeTabs = '1';
@@ -469,7 +477,8 @@ function installSwipeTabNavigation() {
     for (const t of Array.from(e.changedTouches || [])) {
       if (swipeTouchId !== null) break;
       const target = t.target;
-      if (target?.closest?.('input, textarea, select, [contenteditable="true"], .node, [data-hold-resource]')) continue;
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"], .node, [data-hold-resource]')
+          || target?.closest?.(UPGRADE_HOLD_SELECTOR)) continue;
       startX = t.clientX;
       startY = t.clientY;
       swipeTouchId = t.identifier;
@@ -500,6 +509,111 @@ function installSwipeTabNavigation() {
     if (swipeTouchId === null) return;
     if (Array.from(e.changedTouches || []).some(touch => touch.identifier === swipeTouchId)) swipeTouchId = null;
   }, { passive: true });
+}
+
+function installUpgradeHoldControls() {
+  const selector = UPGRADE_HOLD_SELECTOR;
+  const suppressedClicks = new WeakMap();
+  let hold = null;
+
+  function upgradeButton(target) {
+    const button = target?.closest?.(selector);
+    return button && !button.disabled ? button : null;
+  }
+
+  function clearTimers() {
+    if (!hold) return;
+    clearTimeout(hold.delay);
+    clearInterval(hold.repeat);
+  }
+
+  function purchase() {
+    if (!hold || hold.button.disabled || !hold.button.isConnected) {
+      clearTimers();
+      return;
+    }
+    hold.purchased = true;
+    hold.button.click();
+    if (hold.button.disabled) clearTimers();
+  }
+
+  function start(button, id, x, y) {
+    clearTimers();
+    hold = { button, id, x, y, purchased: false, canceled: false };
+    hold.delay = setTimeout(() => {
+      purchase();
+      if (hold && !hold.canceled && !hold.button.disabled && hold.button.isConnected) {
+        hold.repeat = setInterval(purchase, 100);
+      }
+    }, 500);
+  }
+
+  function cancelMovement() {
+    if (!hold || hold.canceled) return;
+    hold.canceled = true;
+    clearTimers();
+  }
+
+  function finish(id, canceled = false) {
+    if (!hold || hold.id !== id) return;
+    const current = hold;
+    clearTimers();
+    if (typeof id === 'number') suppressedClicks.set(current.button, performance.now() + 1000);
+    if (!canceled && !current.canceled && !current.purchased && !current.button.disabled) {
+      current.button.click();
+    }
+    hold = null;
+  }
+
+  document.addEventListener('pointerdown', event => {
+    const button = upgradeButton(event.target);
+    if (!button || event.button !== 0 || !event.isPrimary) return;
+    if (hold) finish(hold.id, true);
+    suppressedClicks.delete(button);
+    start(button, event.pointerId, event.clientX, event.clientY);
+    // Pointer capture keeps the release reliable as button labels update.
+    // Native scrolling can still cancel the pointer.
+    try { button.setPointerCapture(event.pointerId); } catch (_) { /* unsupported */ }
+  }, { passive: true });
+  document.addEventListener('pointermove', event => {
+    if (!hold || hold.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) cancelMovement();
+  }, { passive: true });
+  document.addEventListener('pointerup', event => {
+    if (hold?.id === event.pointerId
+        && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) cancelMovement();
+    finish(event.pointerId);
+  }, { passive: true });
+  document.addEventListener('pointercancel', event => finish(event.pointerId, true), { passive: true });
+  document.addEventListener('lostpointercapture', event => finish(event.pointerId, true));
+  document.addEventListener('click', event => {
+    const button = event.target?.closest?.(selector);
+    if (event.isTrusted && event.detail > 0 && button && (suppressedClicks.get(button) || 0) > performance.now()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressedClicks.delete(button);
+    }
+  }, true);
+  document.addEventListener('contextmenu', event => {
+    if (event.target?.closest?.(selector)) event.preventDefault();
+  });
+  document.addEventListener('keydown', event => {
+    const button = upgradeButton(event.target);
+    if (!button || ![' ', 'Enter'].includes(event.key)) return;
+    event.preventDefault();
+    if (event.repeat || hold) return;
+    start(button, `key:${event.key}`, 0, 0);
+  });
+  document.addEventListener('keyup', event => {
+    const id = `key:${event.key}`;
+    if (hold?.id !== id) return;
+    event.preventDefault();
+    finish(id);
+  });
+  window.addEventListener('blur', () => { if (hold) finish(hold.id, true); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && hold) finish(hold.id, true);
+  });
 }
 
 const ARK_PLANETS = [
@@ -2854,6 +2968,7 @@ render();
 renderArkPlanet();
 installLocalSpeedControls();
 installSwipeTabNavigation();
+installUpgradeHoldControls();
 installSceneTapControls();
 saveGame();
 

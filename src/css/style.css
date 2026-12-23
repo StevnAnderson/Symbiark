@@ -141,6 +141,8 @@ header {
 }
 
 button {
+  user-select: none;
+  -webkit-touch-callout: none;
   background: var(--panel-2);
   color: var(--text);
   border: 1px solid var(--border);
