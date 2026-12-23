@@ -1,7 +1,7 @@
-const SAVE_VERSION = 14;
+const SAVE_VERSION = 15;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v14" : "symbiark.save.v14";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11", "symbiark.save.dev.v12", "symbiark.save.dev.v13"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11", "symbiark.save.v12", "symbiark.save.v13"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v15" : "symbiark.save.v15";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11", "symbiark.save.dev.v12", "symbiark.save.dev.v13", "symbiark.save.dev.v14"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11", "symbiark.save.v12", "symbiark.save.v13", "symbiark.save.v14"];
 
 let lastSavedAt = 0;
 let suppressSaves = false;
@@ -50,6 +50,7 @@ function applyLoadedState(target, loaded) {
     workerBuild: { ...defaults.workerBuild, ...(loaded.workerBuild || {}) },
     frontlinerBuild: { ...defaults.frontlinerBuild, ...(loaded.frontlinerBuild || {}) },
     skills: { ...defaults.skills, ...(loaded.skills || {}) },
+    planetUpgrades: { ...defaults.planetUpgrades, ...(loaded.planetUpgrades || {}) },
     arkUpgrades: { ...(defaults.arkUpgrades || {}), ...(loaded.arkUpgrades || {}) },
     prosperityUpgrades: { ...(defaults.prosperityUpgrades || {}), ...(loaded.prosperityUpgrades || {}) },
     linkNetwork: { ...(defaults.linkNetwork || { wood: 0, stone: 0 }), ...(loaded.linkNetwork || {}) },
@@ -344,6 +345,29 @@ function migrateSave(save) {
     save.version = 14;
   }
 
+  // v14 -> v15: XP was global and Entropic upgrades applied to every planet.
+  // Keep the XP on the active planet and retain the existing upgrade levels on
+  // visited planets. New planets start with zero XP and no Entropic upgrades.
+  if (save.version < 15) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    const self = Math.max(0, Math.floor(Number(save.state.planetIndex) || 0));
+    const globalUpgrades = save.state.prosperityUpgrades || {};
+    const legacyLevels = {
+      biomassAccel: Math.max(0, Math.floor(Number(globalUpgrades.biomassAccel) || 0)),
+      mineralAccel: Math.max(0, Math.floor(Number(globalUpgrades.mineralAccel) || 0))
+    };
+    save.state.planetUpgrades = { ...legacyLevels, ...(save.state.planetUpgrades || {}) };
+    save.state.xp = Math.max(0, Number(save.state.xp) || 0);
+    for (const [key, planet] of Object.entries(save.state.planetStates || {})) {
+      if (!planet || typeof planet !== "object") continue;
+      planet.planetUpgrades = { ...legacyLevels, ...(planet.planetUpgrades || {}) };
+      planet.xp = Number(key) === self ? save.state.xp : 0;
+    }
+    delete globalUpgrades.biomassAccel;
+    delete globalUpgrades.mineralAccel;
+    save.version = 15;
+  }
+
   // Checkpoints were added after v8 without changing the save version. Older saves
   // have no field, so infer what was already earned before defaults are applied.
   normalizeSaveFrontlineCheckpoints(save.state);
@@ -368,6 +392,7 @@ function getSaveProgressRank(save) {
     sum + Object.values(planet.skills || {}).reduce((levelSum, level) => levelSum + (Number(level) || 0), 0), 0);
   const upgrades = Object.values(saved.prosperityUpgrades || {}).reduce((sum, level) => sum + (Number(level) || 0), 0)
     + skillProgress
+    + localStates.reduce((sum, planet) => sum + Object.values(planet.planetUpgrades || {}).reduce((n, level) => n + (Number(level) || 0), 0), 0)
     + (Number(saved.arkUpgrades?.startingWorkers) || 0);
   return [
     Math.max(planetIndex, Math.floor(Number(saved.highestUnlockedPlanet) || 0)),
@@ -376,7 +401,7 @@ function getSaveProgressRank(save) {
     stageProgress,
     researchProgress,
     upgrades,
-    Number(saved.xp) || 0,
+    localStates.reduce((sum, planet) => sum + (Number(planet.xp) || 0), 0),
     Number(save.savedAt) || 0
   ];
 }

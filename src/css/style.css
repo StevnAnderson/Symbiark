@@ -134,6 +134,12 @@ header {
   gap: 8px;
 }
 
+.xp-skill-tree {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 button {
   background: var(--panel-2);
   color: var(--text);
@@ -757,7 +763,7 @@ button:disabled {
   background-image: url("../assets/upgraded-gatherer.png");
 }
 .worker.upgraded-gatherer.facing-back {
-  background-image: url("../assets/upgraded-gatherer-back.png");
+  background-image: url("../assets/upgraded-gatherer-back.webp");
 }
 .worker.upgraded-gatherer.upgraded-mirrored {
   transform: translate(-50%, -50%) scaleX(-1);

@@ -73,7 +73,7 @@ storageContext.oldSave = {
   }
 };
 const migrated = vm.runInContext('migrateSave(oldSave)', storageContext);
-assert.equal(migrated.version, 14);
+assert.equal(migrated.version, 15);
 assert.ok(new Decimal(migrated.state.wood).eq(300));
 assert.ok(new Decimal(migrated.state.planetStates[1].wood).eq(300));
 assert.ok(new Decimal(migrated.state.planetStates[2].stone).eq(200));
@@ -90,6 +90,45 @@ assert.ok(new Decimal(aevonSave.state.tribute).eq(12345));
 assert.ok(new Decimal(aevonSave.state.planetStates[0].tribute).eq(0));
 assert.ok(new Decimal(aevonSave.state.planetStates[1].tribute).eq(12345));
 assert.equal(aevonSave.state.planetStates[1].prosperityProductionTimer, 321);
+storageContext.oldPlanetUpgrades = {
+  version: 14,
+  state: {
+    planetIndex: 1, xp: 125, prosperityUpgrades: { biomassAccel: 3, mineralAccel: 2, production: 4 },
+    planetStates: { 0: {}, 1: {} }
+  }
+};
+const localSave = vm.runInContext('migrateSave(oldPlanetUpgrades)', storageContext);
+assert.equal(localSave.version, 15);
+assert.equal(localSave.state.planetUpgrades.biomassAccel, 3);
+assert.equal(localSave.state.planetStates[0].planetUpgrades.mineralAccel, 2);
+assert.equal(localSave.state.xp, 125);
+assert.equal(localSave.state.planetStates[0].xp, 0);
+assert.equal(localSave.state.prosperityUpgrades.production, 4);
+
+vm.runInContext(game.slice(game.indexOf('function isPlanetResourceUpgrade('), game.indexOf('function installAevonChainUI(')), context);
+run(`state.planetUpgrades = { biomassAccel: 3, mineralAccel: 0 };
+  state.xp = 50;
+  state.planetStates[1].xp = 900;
+  state.linkGateBuilt = true;
+  state.aevonChain = [5, 5, 0, 0, 0, 0, 0];
+  state.aevonChainPurchased = [5, 5, 0, 0, 0, 0, 0];
+  state.aevonChainProgress = [0, 0, 0, 0, 0, 0, 0];
+  state.aevonChain.push(0);
+  state.aevonChainPurchased.push(0);
+  state.aevonChainProgress.push(0);
+  state.frontline.established = true;
+  state.tribute = D(0);
+  state.prosperityUpgrades.production = 0;
+  simulateAevonChain(state, 5);`);
+assert.equal(run('getAevonChainMilestone(0)'), 1.5);
+equal('state.tribute', 37.5);
+assert.equal(run('state.aevonChain[0]'), 12);
+assert.equal(run('state.aevonChainProgress[1]'), 0.5);
+assert.equal(run('getResourceGainMultiplier("wood")'), 1.3);
+assert.equal(run('getResourceGainMultiplier("wood", { planetUpgrades: {} })'), 1);
+equal('getAvailableResource(0, "xp")', 50);
+assert.equal(run('formatPrice(1000)'), '1.0K');
+assert.equal(run('formatPrice("1e15")'), '1.0e15');
 
 vm.runInContext(game.slice(game.indexOf('function createGatherer('), game.indexOf('function getBaseBoostMultiplier(')), context);
 run(`function render() {} function saveGame() {} function log() {}
