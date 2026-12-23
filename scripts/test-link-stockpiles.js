@@ -134,8 +134,19 @@ assert.equal(run('state.aevonChainProgress[1]'), 0.5);
 assert.equal(run('getResourceGainMultiplier("wood")'), 1.3);
 assert.equal(run('getResourceGainMultiplier("wood", { planetUpgrades: {} })'), 1);
 equal('getAvailableResource(0, "xp")', 50);
-assert.equal(run('formatPrice(1000)'), '1.0K');
+assert.equal(run('formatPrice(1000)'), '1K');
 assert.equal(run('formatPrice("1e15")'), '1.0e15');
+for (const [value, expected] of [
+  [0, '0'], [999, '999'], [1000, '1K'], [10000, '10K'], [100000, '100K'],
+  [1234567, '1.23M'], ['1e9', '1B'], ['1e12', '1T'], ['1e14', '100T'],
+  ['1e15', '1.0e15'], ['1e16', '1.0e16'], ['1e300', '1.0e300'], [-1200, '-1.2K']
+]) {
+  context.notationValue = value;
+  assert.equal(run('formatTiered(notationValue)'), expected);
+}
+assert.equal(run('formatTiered(1.25, 2)'), '1.25');
+assert.equal(run('formatDec("1e12")'), '1T');
+assert.equal(run('formatAevon("1e12")'), '1T');
 
 vm.runInContext(game.slice(game.indexOf('function createGatherer('), game.indexOf('function getBaseBoostMultiplier(')), context);
 run(`function render() {} function saveGame() {} function log() {}

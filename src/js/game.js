@@ -178,41 +178,35 @@ function decMax0(v) {
   return d.lt(0) ? new Dec()(0) : d;
 }
 function decFloorNum(v) { return decMax0(v).floor().toNumber(); }
-function formatDec(v) {
-  const d = decMax0(v).floor();
-  const n = d.toNumber();
-  if (Number.isFinite(n)) return Math.floor(n).toLocaleString();
-  return d.toStringWithDecimalPlaces(0);
-}
-
-function formatPrice(value) {
-  const amount = decMax0(value);
-  if (amount.lt(1000)) return String(amount.floor().toNumber());
+// Keep display formatting separate from the Decimal values used in game math.
+// Whole quantities are the default. Rates and multipliers can request decimals.
+function formatTiered(value, decimals = 0) {
+  const number = D(value);
+  const negative = number.lt(0);
+  const amount = negative ? number.abs() : number;
+  const sign = negative ? '-' : '';
+  if (amount.lt(1000)) {
+    const n = amount.toNumber();
+    const rounded = decimals ? Number(n.toFixed(decimals)) : Math.floor(n);
+    if (rounded < 1000) return sign + String(rounded);
+    return sign + '1K';
+  }
   if (amount.gte('1e15')) {
-    let exponent = Math.floor(amount.log10());
-    let mantissa = amount.div(D(10).pow(exponent)).toNumber().toFixed(1);
+    let exponent = amount.exponent;
+    let mantissa = Math.abs(amount.mantissa).toFixed(1);
     if (Number(mantissa) >= 10) { mantissa = '1.0'; exponent++; }
-    return `${mantissa}e${exponent}`;
+    return `${sign}${mantissa}e${exponent}`;
   }
   const [scale, suffix] = amount.gte('1e12') ? ['1e12', 'T']
     : amount.gte('1e9') ? ['1e9', 'B'] : amount.gte('1e6') ? ['1e6', 'M'] : ['1e3', 'K'];
-  return amount.div(scale).toNumber().toFixed(1) + suffix;
+  // Truncate compact values so a displayed price never rounds into the next tier.
+  const scaled = amount.div(scale).toNumber();
+  const compact = Math.floor(scaled * 100 + 1e-9) / 100;
+  return sign + String(compact) + suffix;
 }
-
-function formatAevon(value) {
-  const amount = decMax0(value);
-  if (amount.gte('1e13')) {
-    let exponent = Math.floor(amount.log10());
-    let mantissa = amount.div(D(10).pow(exponent)).toNumber().toFixed(1);
-    if (Number(mantissa) >= 10) { mantissa = '1.0'; exponent++; }
-    return `${mantissa}e${exponent}`;
-  }
-  const n = amount.toNumber();
-  if (n < 1e6) return Math.floor(n).toLocaleString();
-  const [scale, suffix] = n >= 1e12 ? [1e12, 'T'] : n >= 1e9 ? [1e9, 'B'] : [1e6, 'M'];
-  const scaled = Math.floor(n / scale * 100) / 100;
-  return scaled.toFixed(2).replace(/0$/, '').replace(/\.0$/, '.0') + suffix;
-}
+function formatDec(value) { return formatTiered(decMax0(value)); }
+function formatPrice(value) { return formatTiered(decMax0(value)); }
+function formatAevon(value) { return formatTiered(decMax0(value)); }
 
 function normalizeResourceState(target) {
   if (!target || typeof target !== 'object') return;
@@ -959,7 +953,7 @@ function upgradeManualMinerCarry() {
   const cost = getManualMinerCarryUpgradeCost();
   if (!spendResources(cost.wood, cost.stone)) return;
   state.manualMinerCarryLevel = Math.max(0, Math.floor(Number(state.manualMinerCarryLevel) || 0)) + 1;
-  log(`Manual miner carry upgraded. Each tap miner now carries ${getManualMinerCarry()}.`);
+  log(`Manual miner carry upgraded. Each tap miner now carries ${formatTiered(getManualMinerCarry())}.`);
   render();
   saveGame();
 }
@@ -1179,7 +1173,7 @@ function buyProsperityUpgrade(key) {
     ? (state.planetUpgrades ||= { biomassAccel: 0, mineralAccel: 0 })
     : state.prosperityUpgrades;
   upgrades[key] = getProsperityUpgradeLevel(key) + 1;
-  log(`${def.name} upgraded to Lv ${upgrades[key]}.`);
+  log(`${def.name} upgraded to Lv ${formatTiered(upgrades[key])}.`);
   render();
   saveGame();
 }
@@ -1234,7 +1228,7 @@ function buyAevonChainTier(index) {
   if (!Array.isArray(state.aevonChainPurchased)) state.aevonChainPurchased = AEVON_CHAIN_TIERS.map(() => 0);
   state.aevonChain[i] = getAevonChainLevel(i) + 1;
   state.aevonChainPurchased[i] = getAevonChainPurchasedLevel(i) + 1;
-  log(`Built ${AEVON_CHAIN_TIERS[i].name} (Lv ${state.aevonChain[i]}).`);
+  log(`Built ${AEVON_CHAIN_TIERS[i].name} (Lv ${formatTiered(state.aevonChain[i])}).`);
   render();
   saveGame();
 }
@@ -1364,7 +1358,7 @@ function revertPlanet(planetIndex) {
   captureCurrentPlanetState();
   combatAccum = 0;
   arkPlanetIndex = state.planetIndex;
-  log(`${PLANETS[idx]} reverted through the Ark: +${payout} Bound Echo (local) and +${payout} Echoes.`);
+  log(`${PLANETS[idx]} reverted through the Ark: +${formatTiered(payout)} Bound Echo (local) and +${formatTiered(payout)} Echoes.`);
   renderArkPlanet();
   render();
   saveGame();
@@ -1408,7 +1402,7 @@ function solarReversion() {
   captureCurrentPlanetState();
   combatAccum = 0;
   arkPlanetIndex = 0;
-  log(`Solar Reversion pulsed: ${wiped} Bound Echoes wiped, +${Math.round(wiped * SOLAR_REVERSION_AEVON_PER_WIPED * 100)}% permanent global Aevon.`);
+  log(`Solar Reversion pulsed: ${formatTiered(wiped)} Bound Echoes wiped, +${formatTiered(Math.round(wiped * SOLAR_REVERSION_AEVON_PER_WIPED * 100))}% permanent global Aevon.`);
   const savedEarthNow = state.solarReversions >= SOLAR_REVERSIONS_TO_SAVE_EARTH && !state.earthSaved;
   if (savedEarthNow) {
     state.earthSaved = true;
@@ -1601,7 +1595,7 @@ function buyFrontlineCheckpoint(index) {
   fl.checkpoint = next + 1;
   const xpReward = 25 + stage * 25 + next * 10;
   gainXp(xpReward);
-  log(`${getFrontlineCheckpointLabel(stage, next)} secured for ${stageDefLabel(stage)} (${fl.checkpoint}/3 checkpoints). +${xpReward} XP.`);
+  log(`${getFrontlineCheckpointLabel(stage, next)} secured for ${stageDefLabel(stage)} (${fl.checkpoint}/3 checkpoints). +${formatTiered(xpReward)} XP.`);
   if (stage <= 2 && getFrontlineCheckpointCount(fl) >= 3) {
     addFrontlineProgress(fl, 0, Array.isArray(state.frontliners) ? state.frontliners.length : (state.fighters || 0), false);
   }
@@ -1779,7 +1773,7 @@ function establishFrontlineCivilization() {
   });
   const reward = 1;
   state.tribute = getLocalStockpile(state, 'aevon').plus(reward);
-  log(`Civilization established! Front Liners join the new planetary society. +${reward} Aevon awarded.`);
+  log(`Civilization established! Front Liners join the new planetary society. +${formatTiered(reward)} Aevon awarded.`);
   render();
 }
 
@@ -2061,7 +2055,7 @@ function setStoneGatherers(count, silent = false) {
   });
   state.splitStone = stone > 0;
   if (!silent) {
-    log(`Assigned ${stone} gatherer(s) to Minerals and ${total - stone} to Biomass.`);
+  log(`Assigned ${formatTiered(stone)} gatherer(s) to Minerals and ${formatTiered(total - stone)} to Biomass.`);
   }
   render();
 }
@@ -2097,7 +2091,7 @@ function buyBase() {
   state.bases += 1;
   state.baseCost = D(state.baseCost).times(1.8).floor();
   gainXp(15);
-  log(`Established Mining Base #${state.bases} (+10 gatherer capacity).`);
+  log(`Established Mining Base #${formatTiered(state.bases)} (+10 gatherer capacity).`);
   render();
   saveGame();
 }
@@ -2214,7 +2208,7 @@ function buyAutoGatherer() {
   if (!spendResources(50000, 50000)) return;
   state.autoGathererOwned = true;
   state.autoGatherer = true;
-  log("Unlocked this planet's Auto-Gatherer with 50,000 Biomass and 50,000 Minerals.");
+  log("Unlocked this planet's Auto-Gatherer with 50K Biomass and 50K Minerals.");
   render();
   saveGame();
 }
@@ -2231,7 +2225,7 @@ function buyAutoFrontliner() {
   if (!spendResources(100000, 100000)) return;
   state.autoFrontlinerOwned = true;
   state.autoFrontliner = true;
-  log("Unlocked this planet's Auto-Frontliner with 100,000 Biomass and 100,000 Minerals.");
+  log("Unlocked this planet's Auto-Frontliner with 100K Biomass and 100K Minerals.");
   render();
   saveGame();
 }
@@ -2499,7 +2493,7 @@ function tick(dt, options = {}) {
           }
           syncFightersCount();
           gainXp(losses * 4);
-          emit(`${losses} Front Line unit(s) lost in skirmish (+XP).`);
+          emit(`${formatTiered(losses)} Front Line unit(s) lost in skirmish (+XP).`);
         }
       }
 
@@ -2534,7 +2528,7 @@ function formatDuration(totalSeconds) {
   const minutes = Math.floor((secs % 3600) / 60);
   const seconds = secs % 60;
   const parts = [];
-  if (hours) parts.push(`${hours}h`);
+  if (hours) parts.push(`${formatTiered(hours)}h`);
   if (minutes) parts.push(`${minutes}m`);
   if (seconds || parts.length === 0) parts.push(`${seconds}s`);
   return parts.join(" ");
@@ -2544,10 +2538,7 @@ function signedDelta(label, delta) {
   const value = D(delta).floor();
   if (value.eq(0)) return null;
   const magnitude = value.abs();
-  const n = magnitude.toNumber();
-  const text = Number.isFinite(n)
-    ? Math.floor(n).toLocaleString()
-    : magnitude.toStringWithDecimalPlaces(0);
+  const text = formatTiered(magnitude);
   return `${value.lt(0) ? "-" : "+"}${text} ${label}`;
 }
 
@@ -2582,10 +2573,10 @@ function applyOfflineProgressSeconds(rawSeconds, source = "away") {
   });
 
   const gatherersGained = state.gatherers.length - before.gatherers;
-  if (gatherersGained > 0) parts.push(`+${gatherersGained} Gatherer(s) ready`);
+  if (gatherersGained > 0) parts.push(`+${formatTiered(gatherersGained)} Gatherer(s) ready`);
 
   const fightersLost = before.fighters - state.fighters;
-  if (fightersLost > 0) parts.push(`-${fightersLost} Front Line lost`);
+  if (fightersLost > 0) parts.push(`-${formatTiered(fightersLost)} Front Line lost`);
 
   if (!before.conquered && state.conquered) parts.push("Planet conquered");
 
@@ -2710,7 +2701,7 @@ function renderScene(stepDurs) {
     el.style.left = `${x + spreadX}%`;
     el.style.top = `${y + spreadY}%`;
     const resourceName = g.resource === "stone" ? "minerals" : "biomass";
-    el.title = `${g.upgraded ? 'Upgraded Gatherer' : 'Gatherer'} #${i + 1} (${resourceName}) - ${STEP_NAMES[g.step]}`;
+    el.title = `${g.upgraded ? 'Upgraded Gatherer' : 'Gatherer'} #${formatTiered(i + 1)} (${resourceName}) - ${STEP_NAMES[g.step]}`;
   });
 
   // Manual miners (tap-spawned, one trip, use front liner graphic)
@@ -2756,7 +2747,7 @@ function renderScene(stepDurs) {
       el.style.left = `${f.x}%`;
       el.style.top = `${f.y}%`;
       el.style.opacity = (f.phase === 'offscreen' || f.phase === 'frontline' || f.phase === 'home') ? '0' : '1';
-      el.title = `Front Line #${i + 1} (${f.phase.replace('_', ' ')})`;
+      el.title = `Front Line #${formatTiered(i + 1)} (${f.phase.replace('_', ' ')})`;
     });
   }
 
@@ -2774,7 +2765,7 @@ function renderScene(stepDurs) {
       el.style.left = `${onFrontLine ? f.flx : -20}%`;
       el.style.top = `${onFrontLine ? f.fly : 92}%`;
       el.style.opacity = onFrontLine ? '1' : '0';
-      el.title = `Front Line #${i + 1} (${f.phase.replace('_', ' ')})`;
+      el.title = `Front Line #${formatTiered(i + 1)} (${f.phase.replace('_', ' ')})`;
     });
   }
 }
@@ -2787,7 +2778,7 @@ function render() {
     ? state.frontliners.length
     : (Number(state.fighters) || 0);
   document.getElementById("baseSummary").textContent =
-    `• Bases: ${state.bases} | Gatherers: ${state.gatherers.length}/${maxGatherers()} | Front Liners: ${frontlinerTotal}`;
+    `• Bases: ${formatTiered(state.bases)} | Gatherers: ${formatTiered(state.gatherers.length)}/${formatTiered(maxGatherers())} | Front Liners: ${formatTiered(frontlinerTotal)}`;
 
   const badge = document.getElementById("statusBadge");
   const established = !!(state.frontline && state.frontline.established);
@@ -2807,7 +2798,7 @@ function render() {
   if (woodSub) woodSub.textContent = `(local: ${formatDec(woodBreakdown.local)} + Linked planets: ${formatDec(woodBreakdown.linked)})`;
   const stoneSub = document.getElementById("stoneBreakdown");
   if (stoneSub) stoneSub.textContent = `(local: ${formatDec(stoneBreakdown.local)} + Linked planets: ${formatDec(stoneBreakdown.linked)})`;
-  document.getElementById("xpVal").textContent = Math.floor(state.xp);
+  document.getElementById("xpVal").textContent = formatTiered(state.xp);
   const aevonBreakdown = getLinkedResourceBreakdown(state.planetIndex, 'aevon');
   document.getElementById("tributeVal").textContent = formatAevon(aevonBreakdown.total);
   const aevonSub = document.getElementById('aevonBreakdown');
@@ -2822,11 +2813,11 @@ function render() {
   }
 
   const stepDurs = getStepDurations();
-  const durs = stepDurs.map(d => d.toFixed(1) + "s");
+  const durs = stepDurs.map(d => formatTiered(d, 1) + "s");
   const baseCarry = getCarryAmount();
   const woodPerTrip = baseCarry * getResourceGainMultiplier('wood');
   const stonePerTrip = baseCarry * getResourceGainMultiplier('stone');
-  document.getElementById("cycleInfo").textContent = `Loop: ${durs.join(" / ")} (+${woodPerTrip.toFixed(1)} biomass / +${stonePerTrip.toFixed(1)} minerals per trip)`;
+  document.getElementById("cycleInfo").textContent = `Loop: ${durs.join(" / ")} (+${formatTiered(woodPerTrip, 1)} biomass / +${formatTiered(stonePerTrip, 1)} minerals per trip)`;
 
   const canBuildWorker = canStartWorkerBuild();
   const buildBtn = document.getElementById("buyGathererBtn");
@@ -2836,9 +2827,9 @@ function render() {
     buildText.textContent = "Base capacity full (build a Base)";
   } else if (state.workerBuild.active) {
     const secs = Math.max(0, Math.ceil(state.workerBuild.duration - state.workerBuild.elapsed));
-    buildText.textContent = `Building... ${secs}s • ${formatPrice(state.gathererCost)} Biomass next`;
+    buildText.textContent = `Building... ${formatTiered(secs)}s • ${formatPrice(state.gathererCost)} Biomass next`;
   } else {
-    buildText.textContent = `${formatPrice(state.gathererCost)} Biomass • ${getWorkerBuildDuration()}s build • Cap ${maxGatherers()}`;
+    buildText.textContent = `${formatPrice(state.gathererCost)} Biomass • ${formatTiered(getWorkerBuildDuration(), 2)}s build • Cap ${formatTiered(maxGatherers())}`;
   }
 
   const autoToggleBtn = document.getElementById("toggleAutoGathererBtn");
@@ -2858,8 +2849,8 @@ function render() {
     speedBtn.disabled = maxed || getResourceAmount('wood').lt(D(speedCost.wood)) || getResourceAmount('stone').lt(D(speedCost.stone));
     speedBtn.firstChild.textContent = maxed ? "Assembly Line (MAX)" : "Assembly Line";
     document.getElementById("workerSpeedCost").textContent = maxed
-      ? `Maxed • Worker build time ${getWorkerBuildDuration()}s`
-      : `${formatPrice(speedCost.wood)} Biomass + ${formatPrice(speedCost.stone)} Minerals • -15% build time (Lv ${state.workerBuildSpeedLevel || 0}, now ${getWorkerBuildDuration()}s)`;
+      ? `Maxed • Worker build time ${formatTiered(getWorkerBuildDuration(), 2)}s`
+      : `${formatPrice(speedCost.wood)} Biomass + ${formatPrice(speedCost.stone)} Minerals • -15% build time (Lv ${formatTiered(state.workerBuildSpeedLevel || 0)}, now ${formatTiered(getWorkerBuildDuration(), 2)}s)`;
   }
 
   const flSpeedCost = getFrontlinerBuildSpeedCost();
@@ -2869,21 +2860,21 @@ function render() {
     flSpeedBtn.disabled = maxed || getResourceAmount('wood').lt(D(flSpeedCost.wood)) || getResourceAmount('stone').lt(D(flSpeedCost.stone));
     flSpeedBtn.firstChild.textContent = maxed ? "Front Line Drills (MAX)" : "Front Line Drills";
     document.getElementById("frontlinerSpeedCost").textContent = maxed
-      ? `Maxed • Front line build time ${getFrontlinerBuildDuration()}s`
-      : `${formatPrice(flSpeedCost.wood)} Biomass + ${formatPrice(flSpeedCost.stone)} Minerals • -15% build time (Lv ${state.frontlinerBuildSpeedLevel || 0}, now ${getFrontlinerBuildDuration()}s)`;
+      ? `Maxed • Front line build time ${formatTiered(getFrontlinerBuildDuration(), 2)}s`
+      : `${formatPrice(flSpeedCost.wood)} Biomass + ${formatPrice(flSpeedCost.stone)} Minerals • -15% build time (Lv ${formatTiered(state.frontlinerBuildSpeedLevel || 0)}, now ${formatTiered(getFrontlinerBuildDuration(), 2)}s)`;
   }
 
   const manualCarryCost = getManualMinerCarryUpgradeCost();
   const manualCarryBtn = document.getElementById('manualCarryBtn');
   if (manualCarryBtn) {
     manualCarryBtn.disabled = getResourceAmount('wood').lt(D(manualCarryCost.wood)) || getResourceAmount('stone').lt(D(manualCarryCost.stone));
-    manualCarryBtn.innerHTML = `Manual Miner Pouches<span class="btn-cost" id="manualCarryCost">${formatPrice(manualCarryCost.wood)} Biomass + ${formatPrice(manualCarryCost.stone)} Minerals • +1 base carry (now ${getManualMinerCarry().toString()})</span>`;
+    manualCarryBtn.innerHTML = `Manual Miner Pouches<span class="btn-cost" id="manualCarryCost">${formatPrice(manualCarryCost.wood)} Biomass + ${formatPrice(manualCarryCost.stone)} Minerals • +1 base carry (now ${formatTiered(getManualMinerCarry(), 2)})</span>`;
   }
   const humanCost = getHumanCarryCost();
   const humanBtn = document.getElementById('humanCarryBtn');
   if (humanBtn) {
     humanBtn.disabled = getResourceAmount('wood').lt(humanCost.wood) || getResourceAmount('stone').lt(humanCost.stone);
-    humanBtn.innerHTML = `Human Carry Training<span class="btn-cost">${formatPrice(humanCost.wood)} Biomass + ${formatPrice(humanCost.stone)} Minerals • ×1.25 carry (Lv ${getHumanCarryLevel()})</span>`;
+    humanBtn.innerHTML = `Human Carry Training<span class="btn-cost">${formatPrice(humanCost.wood)} Biomass + ${formatPrice(humanCost.stone)} Minerals • ×1.25 carry (Lv ${formatTiered(getHumanCarryLevel())})</span>`;
   }
 
   const cannotQuarryYet = !state.quarryBuilt && !hasActiveGatherer();
@@ -2905,17 +2896,17 @@ function render() {
     ? "Build a Quarry to assign Mineral workers"
     : state.gatherers.length === 0
       ? "No workers yet"
-      : `Biomass ${woodCount} • Minerals ${stoneCount}`;
+      : `Biomass ${formatTiered(woodCount)} • Minerals ${formatTiered(stoneCount)}`;
 
   // Planet scene: animate workers
   renderScene(stepDurs);
 
   // Combat / Front Line status UI
-  document.getElementById("fighterCount").textContent = state.fighters;
-  document.getElementById("fighterAtk").textContent = getFighterAtk();
+  document.getElementById("fighterCount").textContent = formatTiered(state.fighters);
+  document.getElementById("fighterAtk").textContent = formatTiered(getFighterAtk());
   const enemyHpText = document.getElementById("enemyHpText");
   if (enemyHpText) {
-    enemyHpText.textContent = state.conquered ? "DEFEATED" : `${Math.max(0, Math.ceil(state.enemyHp))} / ${state.enemyMaxHp}`;
+    enemyHpText.textContent = state.conquered ? "DEFEATED" : `${formatTiered(Math.max(0, Math.ceil(state.enemyHp)))} / ${formatTiered(state.enemyMaxHp)}`;
   }
   const enemyBar = document.getElementById("enemyBar");
   if (enemyBar) {
@@ -2928,16 +2919,16 @@ function render() {
   buildFighterBtn.disabled = !canBuildFrontliner;
   if (state.frontlinerBuild && state.frontlinerBuild.active) {
     const secs = Math.max(0, Math.ceil(state.frontlinerBuild.duration - state.frontlinerBuild.elapsed));
-    document.getElementById("fighterCostText").textContent = `Training... ${secs}s • ${formatPrice(fighterCost)} Minerals next`;
+    document.getElementById("fighterCostText").textContent = `Training... ${formatTiered(secs)}s • ${formatPrice(fighterCost)} Minerals next`;
   } else {
-    document.getElementById("fighterCostText").textContent = `${formatPrice(fighterCost)} Minerals • ${getFrontlinerBuildDuration()}s build`;
+    document.getElementById("fighterCostText").textContent = `${formatPrice(fighterCost)} Minerals • ${formatTiered(getFrontlinerBuildDuration(), 2)}s build`;
   }
   const frontlinerTrainStatus = document.getElementById("frontlinerTrainStatus");
   if (frontlinerTrainStatus) {
     const build = state.frontlinerBuild;
     frontlinerTrainStatus.textContent = build && build.active
       ? `Training • ${formatDuration(Math.max(0, (Number(build.duration) || 0) - (Number(build.elapsed) || 0)))}`
-      : `${frontlinerTotal} ready`;
+      : `${formatTiered(frontlinerTotal)} ready`;
   }
 
   const autoFrontlinerToggleBtn = document.getElementById("toggleAutoFrontlinerBtn");
@@ -2969,7 +2960,7 @@ function render() {
   if (tributeTimerText) {
     const chainRate = getAevonChainRate();
     tributeTimerText.textContent = state.frontline?.established
-      ? `1 Aevon every 10 minutes before production upgrades • Chain ${chainRate.toFixed(1)} Aevon/s. Next local payout in ${formatDuration((600 - (Number(state.prosperityProductionTimer) || 0)) / (1 + getProsperityUpgradeLevel('production') * 0.1))}.`
+      ? `1 Aevon every 10 minutes before production upgrades • Chain ${formatTiered(chainRate, 1)} Aevon/s. Next local payout in ${formatDuration((600 - (Number(state.prosperityProductionTimer) || 0)) / (1 + getProsperityUpgradeLevel('production') * 0.1))}.`
       : "Establish a planet to begin earning Aevon every 10 minutes.";
   }
 
@@ -2983,11 +2974,11 @@ function render() {
     const level = getAevonChainLevel(i);
     const cost = getAevonChainCost(i);
     const locked = i > 0 && getAevonChainLevel(i - 1) <= 0;
-    levelEl.textContent = level;
+    levelEl.textContent = formatTiered(level);
     const milestone = document.getElementById(`aevonChainMilestone${i}`);
     if (milestone) {
       const purchases = getAevonChainPurchasedLevel(i);
-      milestone.textContent = `Output ×${getAevonChainMilestone(i).toFixed(2).replace(/0$/, '')} • ${purchases % 5}/5 purchases to next bonus`;
+      milestone.textContent = `Output ×${formatTiered(getAevonChainMilestone(i), 2)} • ${purchases % 5}/5 purchases to next bonus`;
     }
     button.disabled = !canBuyAevonChainTier(i);
     button.innerHTML = `${locked ? 'Locked' : level > 0 ? 'Expand' : 'Build'}<span class="btn-cost" id="aevonChainCost${i}">${formatPrice(cost.aevon)} Aevon + ${formatPrice(cost.biomass)} Biomass + ${formatPrice(cost.minerals)} Minerals</span>`;
@@ -3002,13 +2993,13 @@ function render() {
   if (upgradedGathererBtn) {
     upgradedGathererBtn.disabled = !state.frontline?.established || getNormalGathererCount() < 10
       || getResourceAmount('aevon').lt(10);
-    upgradedGathererBtn.innerHTML = `Convert<span class="btn-cost">10 normal gatherers (${getNormalGathererCount()} available) + 10 Aevon</span>`;
+    upgradedGathererBtn.innerHTML = `Convert<span class="btn-cost">10 normal gatherers (${formatTiered(getNormalGathererCount())} available) + 10 Aevon</span>`;
   }
   const upgradeAvailability = document.getElementById('prosperityUpgradeAvailability');
   if (upgradeAvailability) {
     const linked = getLinkedPlanetIds().length;
     upgradeAvailability.textContent = state.frontline?.established
-      ? `Deployed Front Liners: ${getDeployedFrontlinerCount()} • Linked planets: ${linked}`
+      ? `Deployed Front Liners: ${formatTiered(getDeployedFrontlinerCount())} • Linked planets: ${formatTiered(linked)}`
       : 'Establish this planet to unlock';
   }
   [
@@ -3023,7 +3014,7 @@ function render() {
     const levelEl = document.getElementById(levelId);
     const button = document.getElementById(buttonId);
     if (!levelEl || !button) return;
-    levelEl.textContent = level;
+    levelEl.textContent = formatTiered(level);
     if (cost.aevon !== undefined) {
       button.disabled = !state.frontline?.established || getResourceAmount('aevon').lt(D(cost.aevon));
       button.innerHTML = `Upgrade<span class="btn-cost">${formatPrice(cost.aevon)} Aevon</span>`;
@@ -3032,7 +3023,7 @@ function render() {
         || getDeployedFrontlinerCount() < cost.frontliners
         || getResourceAmount('wood').lt(D(cost.biomass))
         || getResourceAmount('stone').lt(D(cost.minerals));
-      button.innerHTML = `Upgrade<span class="btn-cost">${formatPrice(cost.biomass)} Biomass + ${formatPrice(cost.minerals)} Minerals • ${cost.frontliners} deployed Front Liners</span>`;
+      button.innerHTML = `Upgrade<span class="btn-cost">${formatPrice(cost.biomass)} Biomass + ${formatPrice(cost.minerals)} Minerals • ${formatTiered(cost.frontliners)} deployed Front Liners</span>`;
     }
   });
 
@@ -3043,11 +3034,11 @@ function render() {
     const linkedCount = getLinkedPlanetIds().length;
     if (state.linkGateBuilt) {
       linkGateBtn.disabled = true;
-      linkGateBtn.innerHTML = `Built<span class="btn-cost">Sharing resources with ${Math.max(0, linkedCount - 1)} linked planet(s)</span>`;
+      linkGateBtn.innerHTML = `Built<span class="btn-cost">Sharing resources with ${formatTiered(Math.max(0, linkedCount - 1))} linked planet(s)</span>`;
       if (linkGateStatus) linkGateStatus.textContent = '(Online)';
     } else {
       linkGateBtn.disabled = !canBuildLinkGate();
-      linkGateBtn.innerHTML = `Build Link Gate<span class="btn-cost">${formatPrice(cost.biomass)} Biomass + ${formatPrice(cost.minerals)} Minerals • ${formatPrice(cost.aevon)} Aevon • ${cost.frontliners} deployed Front Liners</span>`;
+      linkGateBtn.innerHTML = `Build Link Gate<span class="btn-cost">${formatPrice(cost.biomass)} Biomass + ${formatPrice(cost.minerals)} Minerals • ${formatPrice(cost.aevon)} Aevon • ${formatTiered(cost.frontliners)} deployed Front Liners</span>`;
       if (linkGateStatus) linkGateStatus.textContent = '(Not built)';
     }
   }
@@ -3073,17 +3064,17 @@ function render() {
   const indCost = 25 + state.skills.industry * 15;
   const comCost = 25 + state.skills.combat * 15;
 
-  document.getElementById("lvlLog").textContent = state.skills.logistics;
-  document.getElementById("lvlInd").textContent = state.skills.industry;
-  document.getElementById("lvlCom").textContent = state.skills.combat;
+  document.getElementById("lvlLog").textContent = formatTiered(state.skills.logistics);
+  document.getElementById("lvlInd").textContent = formatTiered(state.skills.industry);
+  document.getElementById("lvlCom").textContent = formatTiered(state.skills.combat);
 
-  document.getElementById("skillLogBtn").textContent = `Upgrade (${logCost} XP)`;
+  document.getElementById("skillLogBtn").textContent = `Upgrade (${formatTiered(logCost)} XP)`;
   document.getElementById("skillLogBtn").disabled = state.xp < logCost;
 
-  document.getElementById("skillIndBtn").textContent = `Upgrade (${indCost} XP)`;
+  document.getElementById("skillIndBtn").textContent = `Upgrade (${formatTiered(indCost)} XP)`;
   document.getElementById("skillIndBtn").disabled = state.xp < indCost;
 
-  document.getElementById("skillComBtn").textContent = `Upgrade (${comCost} XP)`;
+  document.getElementById("skillComBtn").textContent = `Upgrade (${formatTiered(comCost)} XP)`;
   document.getElementById("skillComBtn").disabled = state.xp < comCost;
 
   // Aevon & launch
@@ -3092,8 +3083,8 @@ function render() {
   document.getElementById("autoGathererCost").textContent = state.autoGathererOwned
     ? "Unlocked on this planet — toggle on Planet tab"
     : state.frontline.stage < 1
-      ? "Unlocks after Create Atmosphere • 50.0K Biomass + 50.0K Minerals"
-      : "50.0K Biomass + 50.0K Minerals (Auto-builds gatherers on this planet)";
+      ? "Unlocks after Create Atmosphere • 50K Biomass + 50K Minerals"
+      : "50K Biomass + 50K Minerals (Auto-builds gatherers on this planet)";
 
   const autoFrontlinerBtn = document.getElementById("autoFrontlinerBtn");
   if (autoFrontlinerBtn) {
@@ -3101,8 +3092,8 @@ function render() {
     document.getElementById("autoFrontlinerCost").textContent = state.autoFrontlinerOwned
       ? "Unlocked on this planet — toggle on Front Line tab"
       : state.frontline.stage < 2
-        ? "Unlocks after Create Water • 100.0K Biomass + 100.0K Minerals"
-        : "100.0K Biomass + 100.0K Minerals (Auto-builds Front Liners on this planet)";
+        ? "Unlocks after Create Water • 100K Biomass + 100K Minerals"
+        : "100K Biomass + 100K Minerals (Auto-builds Front Liners on this planet)";
   }
 
   const pBtn = document.getElementById("prestigeBtn");
@@ -3142,7 +3133,7 @@ function render() {
       flText.textContent = "Civilization established. Build the Aevon Production Chain below to scale output.";
     } else if (fl.stage >= 3) {
       flBar.style.width = "100%";
-      flText.textContent = `Life seeded. Secure all 3 checkpoints (${securedCheckpoints}/3) and gather 50 Front Liners (${flCount}/50) to establish.`;
+      flText.textContent = `Life seeded. Secure all 3 checkpoints (${securedCheckpoints}/3) and gather 50 Front Liners (${formatTiered(flCount)}/50) to establish.`;
     } else {
       const target = Math.max(1, Number(stageDef.target) || 1);
       const limit = getFrontlineProgressLimit(fl);
@@ -3152,13 +3143,13 @@ function render() {
       flBar.style.width = `${pct}%`;
       const rate = fl.deployed ? getFrontlineRate() : 0;
       const remain = Math.max(0, shownTarget - progress);
-      const eta = rate > 0 ? ` • ~${Math.ceil(remain / rate)}s` : "";
+      const eta = rate > 0 ? ` • ~${formatTiered(Math.ceil(remain / rate))}s` : "";
       let gate = ` • Checkpoints ${securedCheckpoints}/3 secured`;
       if (securedCheckpoints < 2 && progress >= shownTarget - 0.001) gate = ` • Checkpoint ${securedCheckpoints + 1} ready`;
       else if (securedCheckpoints === 2 && progress >= target - 0.001) gate = " • Final checkpoint ready";
-      if (!fl.deployed) flText.textContent = `Deploy Front Liners to work on ${stageDef.label.toLowerCase()}. (${flCount} available)`;
+      if (!fl.deployed) flText.textContent = `Deploy Front Liners to work on ${stageDef.label.toLowerCase()}. (${formatTiered(flCount)} available)`;
       else if (flCount <= 0) flText.textContent = `No Front Liners available. Build Front Liners to ${stageDef.label.toLowerCase()}.`;
-      else flText.textContent = `${stageDef.label}: ${Math.floor(progress)}/${shownTarget} (${flCount} Front Liners deployed${eta})${gate}`;
+      else flText.textContent = `${stageDef.label}: ${formatTiered(progress)}/${formatTiered(shownTarget)} (${formatTiered(flCount)} Front Liners deployed${eta})${gate}`;
     }
   }
   const deployBtn = document.getElementById("frontlineDeployBtn");
@@ -3176,7 +3167,7 @@ function render() {
     establishBtn.firstChild.textContent = fl.established ? "Established" : "Establish";
     document.getElementById("frontlineEstablishCost").textContent = fl.established
       ? "Civilization is established"
-      : `Requires 50 Front Liners and 3 checkpoints (${flCount}/50 • ${securedCheckpoints}/3)`;
+      : `Requires 50 Front Liners and 3 checkpoints (${formatTiered(flCount)}/50 • ${securedCheckpoints}/3)`;
   }
 
   // Ark upgrades (persistent, paid with Echoes)
@@ -3187,7 +3178,7 @@ function render() {
     const level = getArkUpgradeLevel(key);
     const cost = getArkUpgradeCost(key);
     button.disabled = cost === null || decMax0(state.echoes).lt(cost);
-    button.firstChild.textContent = cost === null ? `${def.name} (MAX)` : `${def.name} (Lv ${level}/${def.max})`;
+    button.firstChild.textContent = cost === null ? `${def.name} (MAX)` : `${def.name} (Lv ${formatTiered(level)}/${formatTiered(def.max)})`;
     costEl.textContent = cost === null
       ? `Maxed • ${def.effect}`
       : `${formatAevon(cost)} Echoes • ${def.effect}`;
@@ -3196,7 +3187,7 @@ function render() {
   // Tier 6 / Tier 7 prestige status
   const echoesDisplay = document.getElementById("echoesDisplay");
   if (echoesDisplay) {
-    echoesDisplay.textContent = `Echoes: ${formatAevon(state.echoes)} • Bound Echoes: ×${getGlobalEchoMultiplier().toFixed(2)} • Conduit: ×${getAevonConduitMultiplier().toFixed(2)} • Solar: ×${getSolarReversionAevonMultiplier().toFixed(2)}`;
+    echoesDisplay.textContent = `Echoes: ${formatAevon(state.echoes)} • Bound Echoes: ×${formatTiered(getGlobalEchoMultiplier(), 2)} • Conduit: ×${formatTiered(getAevonConduitMultiplier(), 2)} • Solar: ×${formatTiered(getSolarReversionAevonMultiplier(), 2)}`;
   }
   const commitSelect = document.getElementById("revertCommitSelect");
   if (commitSelect) commitSelect.value = state.revertCommitment;
@@ -3204,7 +3195,7 @@ function render() {
   const totalBoundEchoes = PLANETS.reduce((sum, _, i) => sum + getPlanetBoundEchoes(i), 0);
   const tier6Summary = document.getElementById("tier6EchoSummary");
   if (tier6Summary) {
-    tier6Summary.textContent = `${formatAevon(totalBoundEchoes)} Bound Echoes • This planet ×${localEchoMult(getPlanetBoundEchoes(arkPlanetIndex)).toFixed(2)} • Empire ×${getGlobalEchoMultiplier().toFixed(2)}`;
+    tier6Summary.textContent = `${formatAevon(totalBoundEchoes)} Bound Echoes • This planet ×${formatTiered(localEchoMult(getPlanetBoundEchoes(arkPlanetIndex)), 2)} • Empire ×${formatTiered(getGlobalEchoMultiplier(), 2)}`;
   }
 
   const revertBtn = document.getElementById("revertPlanetBtn");
@@ -3235,13 +3226,13 @@ function render() {
     const summary = document.getElementById("solarReversionSummary");
     if (summary) {
       const progress = state.earthSaved
-        ? `${state.solarReversions} Solar Reversions • Earth saved`
-        : `${state.solarReversions}/${SOLAR_REVERSIONS_TO_SAVE_EARTH} Solar Reversions`;
-      summary.textContent = `${progress} • ${formatAevon(state.wipedEchoes)} Bound Echoes wiped • +${Math.round(state.wipedEchoes * SOLAR_REVERSION_AEVON_PER_WIPED * 100)}% permanent global Aevon • Tier 6 cost ×${D(Math.max(0.01, Math.pow(SOLAR_REVERSION_COST_COMPRESSION, state.solarReversions))).toFixed(2)}`;
+        ? `${formatTiered(state.solarReversions)} Solar Reversions • Earth saved`
+        : `${formatTiered(state.solarReversions)}/${formatTiered(SOLAR_REVERSIONS_TO_SAVE_EARTH)} Solar Reversions`;
+      summary.textContent = `${progress} • ${formatAevon(state.wipedEchoes)} Bound Echoes wiped • +${formatTiered(Math.round(state.wipedEchoes * SOLAR_REVERSION_AEVON_PER_WIPED * 100))}% permanent global Aevon • Tier 6 cost ×${formatTiered(Math.max(0.01, Math.pow(SOLAR_REVERSION_COST_COMPRESSION, state.solarReversions)), 2)}`;
     }
     const hint = document.getElementById("solarReversionHint");
     if (hint) hint.textContent = unlocked
-      ? `Wipe all 9 planets and ${formatAevon(wiped)} Bound Echoes for +${Math.round(wiped * SOLAR_REVERSION_AEVON_PER_WIPED * 100)}% permanent global Aevon`
+      ? `Wipe all 9 planets and ${formatAevon(wiped)} Bound Echoes for +${formatTiered(Math.round(wiped * SOLAR_REVERSION_AEVON_PER_WIPED * 100))}% permanent global Aevon`
       : `Revert all 9 planets at least once to unlock (${PLANETS.filter((_, i) => getPlanetBoundEchoes(i) > 0).length}/9)`;
   }
 
