@@ -1,7 +1,7 @@
-const SAVE_VERSION = 15;
+const SAVE_VERSION = 16;
 const IS_DEV = window.SYMBIARK_ENV === "dev";
-const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v15" : "symbiark.save.v15";
-const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11", "symbiark.save.dev.v12", "symbiark.save.dev.v13", "symbiark.save.dev.v14"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11", "symbiark.save.v12", "symbiark.save.v13", "symbiark.save.v14"];
+const SAVE_KEY = IS_DEV ? "symbiark.save.dev.v16" : "symbiark.save.v16";
+const LEGACY_SAVE_KEYS = IS_DEV ? ["symbiark.save.dev.v1", "symbiark.save.dev.v2", "symbiark.save.dev.v3", "symbiark.save.dev.v4", "symbiark.save.dev.v5", "symbiark.save.dev.v6", "symbiark.save.dev.v7", "symbiark.save.dev.v8", "symbiark.save.dev.v9", "symbiark.save.dev.v10", "symbiark.save.dev.v11", "symbiark.save.dev.v12", "symbiark.save.dev.v13", "symbiark.save.dev.v14", "symbiark.save.dev.v15"] : ["symbiark.save.v1", "symbiark.save.v2", "symbiark.save.v3", "symbiark.save.v4", "symbiark.save.v5", "symbiark.save.v6", "symbiark.save.v7", "symbiark.save.v8", "symbiark.save.v9", "symbiark.save.v10", "symbiark.save.v11", "symbiark.save.v12", "symbiark.save.v13", "symbiark.save.v14", "symbiark.save.v15"];
 
 let lastSavedAt = 0;
 let suppressSaves = false;
@@ -41,6 +41,23 @@ function normalizeSaveLinkShareRate(value) {
   return Math.max(0, Math.min(1, raw / 100));
 }
 
+function normalizeSaveBoundEchoState(saveState) {
+  if (!saveState || typeof saveState !== "object") return;
+  const count = 9;
+  if (!Array.isArray(saveState.planetEchoes)) saveState.planetEchoes = [];
+  saveState.planetEchoes = Array.from({ length: count }, (_, i) =>
+    Math.max(0, Math.floor(Number(saveState.planetEchoes[i]) || 0)));
+  saveState.echoes = decOrZero(saveState.echoes);
+  saveState.solarReversions = Math.max(0, Math.floor(Number(saveState.solarReversions) || 0));
+  saveState.wipedEchoes = Math.max(0, Math.floor(Number(saveState.wipedEchoes) || 0));
+  const allowedCommitments = ["min", "2x", "5x", "10x", "all"];
+  if (!allowedCommitments.includes(saveState.revertCommitment)) saveState.revertCommitment = "min";
+  if (!saveState.arkUpgrades || typeof saveState.arkUpgrades !== "object") saveState.arkUpgrades = {};
+  ["startingWorkers", "prefabQuarry", "standingAutomation", "rapidDeployment", "aevonduit"].forEach(key => {
+    saveState.arkUpgrades[key] = Math.max(0, Math.floor(Number(saveState.arkUpgrades[key]) || 0));
+  });
+}
+
 function applyLoadedState(target, loaded) {
   const defaults = getDefaultState();
   const merged = {
@@ -61,6 +78,7 @@ function applyLoadedState(target, loaded) {
 
   normalizeSaveResources(merged);
   merged.linkShareRate = normalizeSaveLinkShareRate(merged.linkShareRate);
+  normalizeSaveBoundEchoState(merged);
 
   Object.keys(target).forEach(key => {
     delete target[key];
@@ -368,9 +386,18 @@ function migrateSave(save) {
     save.version = 15;
   }
 
+  // v15 -> v16: Tier 6 planetary reverts and Tier 7 Solar Reversions. No existing
+  // progress is lost; everyone starts with zero Bound Echoes and Echoes.
+  if (save.version < 16) {
+    if (!save.state || typeof save.state !== "object") save.state = {};
+    normalizeSaveBoundEchoState(save.state);
+    save.version = 16;
+  }
+
   // Checkpoints were added after v8 without changing the save version. Older saves
   // have no field, so infer what was already earned before defaults are applied.
   normalizeSaveFrontlineCheckpoints(save.state);
+  normalizeSaveBoundEchoState(save.state);
 
   return save;
 }
@@ -393,8 +420,15 @@ function getSaveProgressRank(save) {
   const upgrades = Object.values(saved.prosperityUpgrades || {}).reduce((sum, level) => sum + (Number(level) || 0), 0)
     + skillProgress
     + localStates.reduce((sum, planet) => sum + Object.values(planet.planetUpgrades || {}).reduce((n, level) => n + (Number(level) || 0), 0), 0)
-    + (Number(saved.arkUpgrades?.startingWorkers) || 0);
+    + Object.values(saved.arkUpgrades || {}).reduce((sum, level) => sum + (Number(level) || 0), 0);
+  const planetEchoes = Array.isArray(saved.planetEchoes)
+    ? saved.planetEchoes.reduce((sum, value) => sum + Math.max(0, Math.floor(Number(value) || 0)), 0)
+    : 0;
   return [
+    Math.max(0, Math.floor(Number(saved.solarReversions) || 0)),
+    Math.max(0, Math.floor(Number(saved.wipedEchoes) || 0)),
+    planetEchoes,
+    decOrZero(saved.echoes).toNumber(),
     Math.max(planetIndex, Math.floor(Number(saved.highestUnlockedPlanet) || 0)),
     Math.max(Math.floor(Number(saved.establishedPlanets) || 0), establishedInStates),
     establishedInStates,

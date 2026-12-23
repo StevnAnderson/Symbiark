@@ -75,12 +75,44 @@
           <span>Ark Upgrades</span>
           <span class="sub">Persistent across planets and solar systems</span>
         </div>
-        <div class="upgrade-list">
-          <button id="arkWorkerStartBtn" onclick="buyArkWorkerStart()">
-            Landing Crew
-            <span class="btn-cost" id="arkWorkerStartCost">5 Aevon • +1 starting worker (0/5)</span>
-          </button>
+        <div class="sub" id="echoesDisplay">Echoes: 0</div>
+        <div class="upgrade-list" id="arkUpgradeList"></div>
+      </div>
+
+      <div class="card" id="tier6Revert">
+        <div class="card-title">
+          <span>Tier 6 — Planetary Revert</span>
+          <span class="sub" id="tier6EchoSummary">0 Bound Echoes</span>
         </div>
+        <div class="sub">Revert the Ark-selected planet back to its landing state, binding Echoes to it and earning spendable Echoes. Spend local stockpiles only — Linked planets cannot fund a revert. Repeating on the same planet works, but the weakest-link bonus makes lifting lagging planets far stronger.</div>
+        <label class="sub" for="revertCommitSelect">Aevon commitment</label>
+        <select id="revertCommitSelect" onchange="setRevertCommitment(this.value)">
+          <option value="min">Minimum (1×)</option>
+          <option value="2x">2× base Aevon</option>
+          <option value="5x">5× base Aevon</option>
+          <option value="10x">10× base Aevon</option>
+          <option value="all">All local Aevon</option>
+        </select>
+        <button class="prestige-btn" id="revertPlanetBtn" onclick="revertPlanet(arkPlanetIndex)" disabled>
+          Revert Selected Planet
+          <span class="btn-cost" id="revertPlanetCost">Requires an established planet</span>
+        </button>
+        <div class="sub" id="revertPlanetPayout"></div>
+      </div>
+
+      <div class="card" id="tier7Reversion">
+        <div class="card-title">
+          <span>Tier 7 — Solar Reversion</span>
+          <span class="sub" id="solarReversionSummary">0/10 Solar Reversions</span>
+        </div>
+        <div class="sub">The Sun is 8.2× the mass of Proxima Centauri. Nine Solar Reversions bring the Ark's reach up to that mass; the tenth exceeds it and saves Earth. The mission continues into further expansions.</div>
+        <div class="victory-banner" id="earthSavedBanner" hidden>
+          <strong>Earth Saved.</strong> The Sun has been returned to a stable, younger state. Billions of people are still waiting on Earth — and the Ark's work continues beyond the Sun.
+        </div>
+        <button class="prestige-btn" id="solarReversionBtn" onclick="solarReversion()" disabled>
+          Pulse Solar Reversion
+          <span class="btn-cost" id="solarReversionHint">Revert all 9 planets at least once to unlock</span>
+        </button>
       </div>
 
       <div class="card" id="arkTravel">
@@ -509,6 +541,15 @@
       </div>
     </section>
   </main>
+
+  <dialog id="earthVictoryDialog" class="victory-dialog" aria-labelledby="earthVictoryTitle">
+    <h2 id="earthVictoryTitle">Earth Saved</h2>
+    <p>With the tenth Solar Reversion, the Sun returns to a stable, younger state. The people left on Earth have a future again.</p>
+    <p>The Ark's mission continues. You can keep playing and complete further Solar Reversions.</p>
+    <form method="dialog">
+      <button type="submit">Continue exploring</button>
+    </form>
+  </dialog>
 
   <nav class="tab-bar" id="tabBar">
     <button class="tab-btn active" data-tab="ark" onclick="switchTab('ark')">

@@ -73,7 +73,7 @@ storageContext.oldSave = {
   }
 };
 const migrated = vm.runInContext('migrateSave(oldSave)', storageContext);
-assert.equal(migrated.version, 15);
+assert.equal(migrated.version, 16);
 assert.ok(new Decimal(migrated.state.wood).eq(300));
 assert.ok(new Decimal(migrated.state.planetStates[1].wood).eq(300));
 assert.ok(new Decimal(migrated.state.planetStates[2].stone).eq(200));
@@ -98,7 +98,7 @@ storageContext.oldPlanetUpgrades = {
   }
 };
 const localSave = vm.runInContext('migrateSave(oldPlanetUpgrades)', storageContext);
-assert.equal(localSave.version, 15);
+assert.equal(localSave.version, 16);
 assert.equal(localSave.state.planetUpgrades.biomassAccel, 3);
 assert.equal(localSave.state.planetStates[0].planetUpgrades.mineralAccel, 2);
 assert.equal(localSave.state.xp, 125);
@@ -106,6 +106,8 @@ assert.equal(localSave.state.planetStates[0].xp, 0);
 assert.equal(localSave.state.prosperityUpgrades.production, 4);
 
 vm.runInContext(game.slice(game.indexOf('function isPlanetResourceUpgrade('), game.indexOf('function installAevonChainUI(')), context);
+vm.runInContext(game.slice(game.indexOf('function getArkUpgradeLevel('), game.indexOf('function getArkUpgradeCost(')), context);
+vm.runInContext(game.slice(game.indexOf('function getAevonConduitMultiplier('), game.indexOf('function installArkUpgradeUI(')), context);
 run(`state.planetUpgrades = { biomassAccel: 3, mineralAccel: 0 };
   state.xp = 50;
   state.planetStates[1].xp = 900;

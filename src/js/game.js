@@ -34,6 +34,34 @@ const AEVON_CHAIN_TIERS = [
   { name: 'Solar Rewinder', rate: 0.2, aevon: 5000000, biomass: 250, minerals: 100, output: 'Creates 1 Aevon Singularity every 5 seconds per rewinder.' }
 ];
 
+// Tier 6 planetary revert: base cost, overpay payout, and explicit concave
+// multiplier curves. For mult(s) = 1 + CAP * s / (s + SCALE), marginal log-gain
+// strictly decreases with s, so lifting a lagging planet always beats stacking
+// more Bound Echoes on an already strong planet (soft "weakest link" bonus).
+const REVERT_BASE_AEVON = D('1e9');
+const REVERT_BASE_BIOMASS = D('1e9');
+const REVERT_BASE_MINERALS = D('1e9');
+const REVERT_PLANET_COST_EXPONENT = 2; // (planetIndex + 1)^2
+const REVERT_PAYOUT_LOG_FACTOR = 3;    // floor(1 + 3 * log10(spend / baseAevon))
+const LOCAL_ECHO_CAP = 4;       // max x5 local Aevon per planet
+const LOCAL_ECHO_SCALE = 4;     // s=1 -> x1.8, s=2 -> x2.33, s=4 -> x3
+const GLOBAL_ECHO_CAP = 1;      // max x2 per planet, x512 across 9 planets
+const GLOBAL_ECHO_SCALE = 3;    // s=1 -> x1.25
+const SOLAR_REVERSION_AEVON_PER_WIPED = 0.10; // +10% global Aevon per wiped Bound Echo
+const SOLAR_REVERSION_COST_COMPRESSION = 0.7; // Tier 6 base cost x0.7 per Solar Reversion
+const SUN_TO_PROXIMA_MASS = 8.2;               // lore: the Sun is 8.2x Proxima Centauri's mass
+const SOLAR_REVERSIONS_TO_SAVE_EARTH = 10;     // 9 reversions cover 8.2x; the 10th saves Earth
+const REVERT_COMMITMENTS = { min: 1, '2x': 2, '5x': 5, '10x': 10, all: null };
+
+// Ark upgrades are bought with Echoes and survive every planet and Solar Reversion.
+const ARK_UPGRADE_DEFS = {
+  startingWorkers: { name: 'Landing Crew', max: 5, baseCost: 3, stepCost: 3, effect: '+1 starting gatherer on new planets' },
+  prefabQuarry: { name: 'Prefab Quarry', max: 1, baseCost: 5, stepCost: 0, effect: 'Start planets with Quarry unlocked' },
+  standingAutomation: { name: 'Standing Automation', max: 2, baseCost: 6, stepCost: 6, effect: 'Lv1: keep Auto-Gatherer • Lv2: keep Auto-Frontliner' },
+  rapidDeployment: { name: 'Rapid Deployment', max: 5, baseCost: 4, stepCost: 4, effect: 'x0.85 build times on all planets' },
+  aevonduit: { name: 'Aevon Conduit', max: 8, baseCost: 10, growth: 2, effect: '+50% global Aevon production' }
+};
+
 const state = {
   planetIndex: 0,
   highestUnlockedPlanet: 0,
@@ -75,7 +103,11 @@ const state = {
   },
   frontlinerBuildSpeedLevel: 0,
   arkUpgrades: {
-    startingWorkers: 0
+    startingWorkers: 0,
+    prefabQuarry: 0,
+    standingAutomation: 0,
+    rapidDeployment: 0,
+    aevonduit: 0
   },
   fighting: false,
   conquered: false,
@@ -113,7 +145,15 @@ const state = {
   // Purchased levels are tracked separately so free auto-created levels do not raise costs.
   aevonChain: AEVON_CHAIN_TIERS.map(() => 0),
   aevonChainProgress: AEVON_CHAIN_TIERS.map(() => 0),
-  aevonChainPurchased: AEVON_CHAIN_TIERS.map(() => 0)
+  aevonChainPurchased: AEVON_CHAIN_TIERS.map(() => 0),
+  // Tier 6/7 prestige state. Bound Echoes are per planet; spendable Echoes and
+  // Solar Reversions persist across every planet and solar-system reset.
+  planetEchoes: PLANETS.map(() => 0),
+  echoes: D(0),
+  solarReversions: 0,
+  wipedEchoes: 0,
+  earthSaved: false,
+  revertCommitment: 'min'
 };
 
 window.SYMBIARK_DEFAULT_STATE = JSON.parse(JSON.stringify(state));
@@ -457,7 +497,7 @@ function cycleTab(dir) {
 }
 
 const UPGRADE_HOLD_SELECTOR = [
-  '#arkWorkerStartBtn', '#skillLogBtn', '#skillIndBtn', '#skillComBtn',
+  'button[id^="arkUpgradeBtn_"]', '#skillLogBtn', '#skillIndBtn', '#skillComBtn',
   '#workerSpeedBtn', '#frontlinerSpeedBtn', '#manualCarryBtn', '#humanCarryBtn',
   '#upgradedGathererBtn', '#productionUpgradeBtn', '#gathererInflationUpgradeBtn',
   '#frontlinerInflationUpgradeBtn', '#biomassAccelUpgradeBtn', '#mineralAccelUpgradeBtn',
@@ -677,12 +717,14 @@ function createPlanetState(index) {
     wood: D(99), stone: D(0), xp: 0, planetUpgrades: { biomassAccel: 0, mineralAccel: 0 },
     tribute: D(0), prosperityProductionTimer: 0, bases: 1, baseCost: 300, gathererCost: 30,
     workerBuild: { active: false, elapsed: 0, duration: 20, type: 'wood' },
-    workerBuildSpeedLevel: 0, quarryBuilt: false, quarryCost: 80, splitStone: false,
+    workerBuildSpeedLevel: 0, quarryBuilt: getArkUpgradeLevel('prefabQuarry') >= 1,
+    quarryCost: 80, splitStone: getArkUpgradeLevel('prefabQuarry') >= 1,
     fighters: 0, frontliners: [], frontlinerBuild: { active: false, elapsed: 0, duration: 20 },
     frontlinerBuildSpeedLevel: 0, fighting: false, conquered: false,
     enemyMaxHp: Math.round(120 * scale), enemyHp: Math.round(120 * scale),
     enemyDps: Math.round(3 * Math.pow(1.4, index)),
-    autoGathererOwned: false, autoGatherer: false, autoFrontlinerOwned: false, autoFrontliner: false,
+    autoGathererOwned: getArkUpgradeLevel('standingAutomation') >= 1, autoGatherer: false,
+    autoFrontlinerOwned: getArkUpgradeLevel('standingAutomation') >= 2, autoFrontliner: false,
     research: 0, researchTarget: 3 + index,
     linkGateBuilt: false,
     skills: { ...DEFAULT_PLANET_SKILLS },
@@ -931,12 +973,16 @@ function getCarryAmountForPlanet(planetIndex) {
   return 1 + skills.industry + Math.floor((Number(planetIndex) || 0) * 0.5);
 }
 
+function getRapidDeploymentFactor() {
+  return Math.pow(0.85, getArkUpgradeLevel('rapidDeployment'));
+}
+
 function getWorkerBuildDurationForPlanet(planet) {
-  return Math.max(5, Math.round(20 * Math.pow(0.85, planet.workerBuildSpeedLevel || 0)));
+  return Math.max(5, Math.round(20 * Math.pow(0.85, planet.workerBuildSpeedLevel || 0) * getRapidDeploymentFactor()));
 }
 
 function getFrontlinerBuildDurationForPlanet(planet) {
-  return Math.max(5, Math.round(20 * Math.pow(0.85, planet.frontlinerBuildSpeedLevel || 0)));
+  return Math.max(5, Math.round(20 * Math.pow(0.85, planet.frontlinerBuildSpeedLevel || 0) * getRapidDeploymentFactor()));
 }
 
 function getFighterCostForPlanet(planet) {
@@ -1024,8 +1070,8 @@ function simulatePlanetProgress(planet, planetIndex, dt, options = {}) {
 
   // Frontline terraforming progress for inactive planets (no visual movement needed).
   addFrontlineProgress(planet.frontline, dt, planet.frontliners.length, true);
-  simulateAevonChain(planet, dt);
-  tickPlanetAevonPayout(planet, dt);
+  simulateAevonChain(planet, dt, planetIndex);
+  tickPlanetAevonPayout(planet, dt, planetIndex);
 }
 
 function getFighterAtk() {
@@ -1192,20 +1238,203 @@ function buyAevonChainTier(index) {
   saveGame();
 }
 
+function normalizeBoundEchoState(target = state) {
+  if (!target || typeof target !== 'object') return;
+  if (!Array.isArray(target.planetEchoes)) target.planetEchoes = [];
+  target.planetEchoes = PLANETS.map((_, i) => Math.max(0, Math.floor(Number(target.planetEchoes[i]) || 0)));
+  target.echoes = decMax0(target.echoes);
+  target.solarReversions = Math.max(0, Math.floor(Number(target.solarReversions) || 0));
+  target.wipedEchoes = Math.max(0, Math.floor(Number(target.wipedEchoes) || 0));
+  target.earthSaved = Boolean(target.earthSaved) || target.solarReversions >= SOLAR_REVERSIONS_TO_SAVE_EARTH;
+  if (!Object.prototype.hasOwnProperty.call(REVERT_COMMITMENTS, target.revertCommitment)) target.revertCommitment = 'min';
+}
+
+function getPlanetBoundEchoes(planetIndex) {
+  const idx = Math.max(0, Math.min(PLANETS.length - 1, Math.floor(Number(planetIndex) || 0)));
+  return Math.max(0, Math.floor(Number(state.planetEchoes?.[idx]) || 0));
+}
+
+// Concave local multiplier: 1 + CAP * s / (s + SCALE).
+function localEchoMult(s) {
+  const n = Math.max(0, Number(s) || 0);
+  return 1 + LOCAL_ECHO_CAP * n / (n + LOCAL_ECHO_SCALE);
+}
+
+// Concave per-planet contribution to the empire-wide "weakest link" product.
+function globalEchoMult(s) {
+  const n = Math.max(0, Number(s) || 0);
+  return 1 + GLOBAL_ECHO_CAP * n / (n + GLOBAL_ECHO_SCALE);
+}
+
+function getGlobalEchoMultiplier() {
+  let product = 1;
+  for (let i = 0; i < PLANETS.length; i++) product *= globalEchoMult(getPlanetBoundEchoes(i));
+  return product;
+}
+
+function getSolarReversionAevonMultiplier() {
+  return 1 + SOLAR_REVERSION_AEVON_PER_WIPED * Math.max(0, Math.floor(Number(state.wipedEchoes) || 0));
+}
+
+function getAevonProductionMultiplier(planetIndex) {
+  return localEchoMult(getPlanetBoundEchoes(planetIndex))
+    * getGlobalEchoMultiplier()
+    * getSolarReversionAevonMultiplier()
+    * getAevonConduitMultiplier();
+}
+
+function getRevertBaseCost(planetIndex) {
+  const n = Math.max(0, Math.min(PLANETS.length - 1, Math.floor(Number(planetIndex) || 0)));
+  const indexScale = D(Math.pow(n + 1, REVERT_PLANET_COST_EXPONENT));
+  const reversionScale = D(Math.max(0.01, Math.pow(SOLAR_REVERSION_COST_COMPRESSION, Math.max(0, Math.floor(Number(state.solarReversions) || 0)))));
+  const scale = indexScale.times(reversionScale);
+  return {
+    aevon: REVERT_BASE_AEVON.times(scale).ceil(),
+    biomass: REVERT_BASE_BIOMASS.times(scale).ceil(),
+    minerals: REVERT_BASE_MINERALS.times(scale).ceil()
+  };
+}
+
+function getRevertAevonSpend(planetIndex) {
+  const base = getRevertBaseCost(planetIndex);
+  const commitment = Object.prototype.hasOwnProperty.call(REVERT_COMMITMENTS, state.revertCommitment)
+    ? state.revertCommitment : 'min';
+  const local = getLocalStockpile(getPlanetStateRef(planetIndex), 'aevon');
+  if (commitment === 'all') return Decimal.max(base.aevon, local.floor());
+  return base.aevon.times(REVERT_COMMITMENTS[commitment]).ceil();
+}
+
+function getRevertPayout(planetIndex, spend = getRevertAevonSpend(planetIndex)) {
+  const baseAevon = getRevertBaseCost(planetIndex).aevon;
+  const ratio = decMax0(spend).div(baseAevon);
+  if (ratio.lt(1)) return 0;
+  return Math.max(1, Math.floor(1 + REVERT_PAYOUT_LOG_FACTOR * ratio.log10()));
+}
+
+function canRevertPlanet(planetIndex) {
+  const idx = Math.max(0, Math.min(PLANETS.length - 1, Math.floor(Number(planetIndex) || 0)));
+  const planet = getPlanetStateRef(idx);
+  if (!planet || !planet.frontline?.established) return false;
+  const base = getRevertBaseCost(idx);
+  const spend = getRevertAevonSpend(idx);
+  if (spend.lt(base.aevon)) return false;
+  return getLocalStockpile(planet, 'aevon').gte(spend)
+    && getLocalStockpile(planet, 'wood').gte(base.biomass)
+    && getLocalStockpile(planet, 'stone').gte(base.minerals);
+}
+
+function setRevertCommitment(value) {
+  if (!Object.prototype.hasOwnProperty.call(REVERT_COMMITMENTS, value)) return;
+  state.revertCommitment = value;
+  render();
+  saveGame();
+}
+
+function revertPlanet(planetIndex) {
+  const idx = Math.max(0, Math.min(PLANETS.length - 1, Math.floor(Number(planetIndex) || 0)));
+  if (!canRevertPlanet(idx)) return false;
+  const planet = getPlanetStateRef(idx);
+  const base = getRevertBaseCost(idx);
+  const spend = getRevertAevonSpend(idx);
+  const localAevon = getLocalStockpile(planet, 'aevon');
+  const localWood = getLocalStockpile(planet, 'wood');
+  const localStone = getLocalStockpile(planet, 'stone');
+  if (localAevon.lt(spend) || localWood.lt(base.biomass) || localStone.lt(base.minerals)) return false;
+
+  const payout = getRevertPayout(idx, spend);
+  state.establishedPlanets = Math.max(0, (Number(state.establishedPlanets) || 0) - 1);
+  setLocalStockpile(planet, 'aevon', localAevon.minus(spend));
+  setLocalStockpile(planet, 'wood', localWood.minus(base.biomass));
+  setLocalStockpile(planet, 'stone', localStone.minus(base.minerals));
+  state.planetEchoes[idx] = getPlanetBoundEchoes(idx) + payout;
+  state.echoes = decMax0(state.echoes).plus(payout);
+
+  const fresh = createPlanetState(idx);
+  if (idx === state.planetIndex) {
+    Object.assign(state, fresh, { planetIndex: idx });
+    normalizeResourceState(state);
+    normalizePlanetSkills(state);
+    normalizeAevonChain(state);
+    normalizeAllFrontlineCheckpoints(state);
+  } else {
+    state.planetStates[idx] = fresh;
+  }
+  syncLinkedPlanetResources();
+  captureCurrentPlanetState();
+  combatAccum = 0;
+  arkPlanetIndex = state.planetIndex;
+  log(`${PLANETS[idx]} reverted through the Ark: +${payout} Bound Echo (local) and +${payout} Echoes.`);
+  renderArkPlanet();
+  render();
+  saveGame();
+  return true;
+}
+
+function canSolarReversion() {
+  for (let i = 0; i < PLANETS.length; i++) {
+    if (getPlanetBoundEchoes(i) < 1) return false;
+  }
+  return true;
+}
+
+function showEarthVictory() {
+  const dialog = document.getElementById('earthVictoryDialog');
+  if (dialog && typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    window.alert('Earth Saved! The Sun has been restored. You can continue exploring.');
+  }
+}
+
+function solarReversion() {
+  if (!canSolarReversion()) return false;
+  const wiped = PLANETS.reduce((sum, _, i) => sum + getPlanetBoundEchoes(i), 0);
+  state.solarReversions = Math.max(0, Math.floor(Number(state.solarReversions) || 0)) + 1;
+  state.wipedEchoes = Math.max(0, Math.floor(Number(state.wipedEchoes) || 0)) + wiped;
+  state.planetEchoes = PLANETS.map(() => 0);
+  state.planetStates = {};
+  // Start the next solar cycle at the first landing. Permanent Ark progress stays.
+  state.planetIndex = 0;
+  state.highestUnlockedPlanet = 0;
+  state.establishedPlanets = 0;
+  state.linkNetwork = { wood: D(0), stone: D(0), __migratedSplit: true };
+  Object.assign(state, createPlanetState(0), { planetIndex: 0 });
+  normalizeResourceState(state);
+  normalizePlanetSkills(state);
+  normalizeAevonChain(state);
+  normalizeAllFrontlineCheckpoints(state);
+  syncLinkedPlanetResources();
+  captureCurrentPlanetState();
+  combatAccum = 0;
+  arkPlanetIndex = 0;
+  log(`Solar Reversion pulsed: ${wiped} Bound Echoes wiped, +${Math.round(wiped * SOLAR_REVERSION_AEVON_PER_WIPED * 100)}% permanent global Aevon.`);
+  const savedEarthNow = state.solarReversions >= SOLAR_REVERSIONS_TO_SAVE_EARTH && !state.earthSaved;
+  if (savedEarthNow) {
+    state.earthSaved = true;
+    log(`EARTH SAVED — ${state.solarReversions} Solar Reversions exceeded the Sun's ${SUN_TO_PROXIMA_MASS}x mass advantage over Proxima Centauri. The Ark's work continues beyond the Sun.`);
+  }
+  renderArkPlanet();
+  render();
+  saveGame();
+  if (savedEarthNow) showEarthVictory();
+  return true;
+}
+
 function getAevonChainRate() {
   const chambers = getAevonChainLevel(0);
   const multiplier = 1 + getProsperityUpgradeLevel('production') * 0.1;
-  return chambers * AEVON_CHAIN_TIERS[0].rate * multiplier * getAevonChainMilestone(0);
+  return chambers * AEVON_CHAIN_TIERS[0].rate * multiplier * getAevonChainMilestone(0)
+    * getAevonProductionMultiplier(state.planetIndex);
 }
 
-function simulateAevonChain(planet, dt) {
+function simulateAevonChain(planet, dt, planetIndex = state.planetIndex) {
   if (!planet || typeof planet !== 'object' || !planet.frontline?.established) return;
   if (!Array.isArray(planet.aevonChain) || planet.aevonChain.length < AEVON_CHAIN_TIERS.length) return;
   const multiplier = 1 + getProsperityUpgradeLevel('production') * 0.1;
   const chambers = Math.max(0, Math.floor(Number(planet.aevonChain[0]) || 0));
   if (chambers > 0) {
     planet.tribute = getLocalStockpile(planet, 'aevon').plus(D(chambers).times(AEVON_CHAIN_TIERS[0].rate)
-      .times(multiplier).times(getAevonChainMilestone(0, planet)).times(dt));
+      .times(multiplier).times(getAevonChainMilestone(0, planet)).times(getAevonProductionMultiplier(planetIndex)).times(dt));
   }
   if (!Array.isArray(planet.aevonChainProgress) || planet.aevonChainProgress.length < AEVON_CHAIN_TIERS.length) {
     planet.aevonChainProgress = AEVON_CHAIN_TIERS.map(() => 0);
@@ -1225,9 +1454,9 @@ function simulateAevonChain(planet, dt) {
   }
 }
 
-function tickPlanetAevonPayout(planet, dt) {
+function tickPlanetAevonPayout(planet, dt, planetIndex = state.planetIndex) {
   if (!planet?.frontline?.established) return;
-  const rate = 1 + getProsperityUpgradeLevel('production') * 0.1;
+  const rate = (1 + getProsperityUpgradeLevel('production') * 0.1) * getAevonProductionMultiplier(planetIndex);
   const timer = (Number(planet.prosperityProductionTimer) || 0) + dt * rate;
   const payouts = Math.floor(timer / 600);
   planet.prosperityProductionTimer = timer - payouts * 600;
@@ -1726,8 +1955,8 @@ function maxGatherers() {
 }
 
 function getWorkerBuildDuration() {
-  // Base upgrade: -15% per level, min 5s.
-  return Math.max(5, Math.round(20 * Math.pow(0.85, state.workerBuildSpeedLevel || 0)));
+  // Base upgrade: -15% per level, plus Rapid Deployment, min 5s.
+  return Math.max(5, Math.round(20 * Math.pow(0.85, state.workerBuildSpeedLevel || 0) * getRapidDeploymentFactor()));
 }
 
 function getWorkerBuildSpeedCost() {
@@ -1738,7 +1967,7 @@ function getWorkerBuildSpeedCost() {
 }
 
 function getFrontlinerBuildDuration() {
-  return Math.max(5, Math.round(20 * Math.pow(0.85, state.frontlinerBuildSpeedLevel || 0)));
+  return Math.max(5, Math.round(20 * Math.pow(0.85, state.frontlinerBuildSpeedLevel || 0) * getRapidDeploymentFactor()));
 }
 
 function getFrontlinerBuildSpeedCost() {
@@ -1748,14 +1977,59 @@ function getFrontlinerBuildSpeedCost() {
   };
 }
 
-function getArkStartingWorkers() {
-  const n = Math.floor(state.arkUpgrades?.startingWorkers || 0);
-  return Math.max(0, Math.min(5, n));
+function getArkUpgradeLevel(key) {
+  const def = ARK_UPGRADE_DEFS[key];
+  if (!def) return 0;
+  return Math.max(0, Math.min(def.max, Math.floor(Number(state.arkUpgrades?.[key]) || 0)));
 }
 
-function getArkStartingWorkersCost() {
-  const level = getArkStartingWorkers();
-  return 5 + (level * 5);
+function getArkUpgradeCost(key) {
+  const def = ARK_UPGRADE_DEFS[key];
+  if (!def) return null;
+  const level = getArkUpgradeLevel(key);
+  if (level >= def.max) return null;
+  if (def.growth) return D(def.baseCost).times(D(def.growth).pow(level)).ceil();
+  return D(def.baseCost).plus(D(def.stepCost).times(level)).ceil();
+}
+
+function canBuyArkUpgrade(key) {
+  const cost = getArkUpgradeCost(key);
+  return cost !== null && decMax0(state.echoes).gte(cost);
+}
+
+function buyArkUpgrade(key) {
+  if (!canBuyArkUpgrade(key)) return;
+  const cost = getArkUpgradeCost(key);
+  state.echoes = decMax0(state.echoes).minus(cost);
+  state.arkUpgrades[key] = getArkUpgradeLevel(key) + 1;
+  log(`${ARK_UPGRADE_DEFS[key].name} upgraded to Lv ${state.arkUpgrades[key]}.`);
+  render();
+  saveGame();
+}
+
+function getArkStartingWorkers() {
+  return getArkUpgradeLevel('startingWorkers');
+}
+
+function getAevonConduitMultiplier() {
+  return 1 + getArkUpgradeLevel('aevonduit') * 0.5;
+}
+
+function installArkUpgradeUI() {
+  const list = document.getElementById('arkUpgradeList');
+  if (!list || list.childElementCount) return;
+  Object.entries(ARK_UPGRADE_DEFS).forEach(([key, def]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = `arkUpgradeBtn_${key}`;
+    button.textContent = def.name;
+    const cost = document.createElement('span');
+    cost.className = 'btn-cost';
+    cost.id = `arkUpgradeCost_${key}`;
+    button.appendChild(cost);
+    button.addEventListener('click', () => buyArkUpgrade(key));
+    list.appendChild(button);
+  });
 }
 
 function gainXp(amount, planet = state) {
@@ -1841,16 +2115,6 @@ function buyWorkerBuildSpeed() {
   log(`Worker assembly optimized (Lv ${state.workerBuildSpeedLevel}, ${getWorkerBuildDuration()}s).`);
   render();
   saveGame();
-}
-
-function buyArkWorkerStart() {
-  const level = getArkStartingWorkers();
-  if (level >= 5) return;
-  const cost = getArkStartingWorkersCost();
-  if (!spendResource(state.planetIndex, 'aevon', cost)) return;
-  state.arkUpgrades.startingWorkers = level + 1;
-  log(`Ark Landing Crew upgraded: planets now start with +${state.arkUpgrades.startingWorkers} worker(s).`);
-  render();
 }
 
 function buildQuarry() {
@@ -2207,7 +2471,7 @@ function tick(dt, options = {}) {
 
   updateFrontliners(dt);
   updateFrontlineProgress(dt, offline);
-  simulateAevonChain(state, dt);
+  simulateAevonChain(state, dt, state.planetIndex);
 
   // Simulate non-active planets so they keep producing while you play elsewhere.
   if (!options.skipBackgroundPlanets) {
@@ -2251,7 +2515,7 @@ function tick(dt, options = {}) {
     combatAccum = 0;
   }
 
-  tickPlanetAevonPayout(state, dt);
+  tickPlanetAevonPayout(state, dt, state.planetIndex);
 
   if (!offline) {
     saveAccum += wallDt;
@@ -2914,18 +3178,74 @@ function render() {
       : `Requires 50 Front Liners and 3 checkpoints (${flCount}/50 • ${securedCheckpoints}/3)`;
   }
 
-  // Ark upgrades (persistent)
-  const arkStartBtn = document.getElementById("arkWorkerStartBtn");
-  if (arkStartBtn) {
-    const level = getArkStartingWorkers();
-    const maxed = level >= 5;
-    const cost = getArkStartingWorkersCost();
-    arkStartBtn.disabled = maxed || getResourceAmount('aevon').lt(D(cost));
-    arkStartBtn.firstChild.textContent = maxed ? "Landing Crew (MAX)" : "Landing Crew";
-    document.getElementById("arkWorkerStartCost").textContent = maxed
-      ? `Maxed • +${level} starting worker(s) on new planets`
-      : `${cost} Aevon • +1 starting worker (${level}/5)`;
+  // Ark upgrades (persistent, paid with Echoes)
+  Object.entries(ARK_UPGRADE_DEFS).forEach(([key, def]) => {
+    const button = document.getElementById(`arkUpgradeBtn_${key}`);
+    const costEl = document.getElementById(`arkUpgradeCost_${key}`);
+    if (!button || !costEl) return;
+    const level = getArkUpgradeLevel(key);
+    const cost = getArkUpgradeCost(key);
+    button.disabled = cost === null || decMax0(state.echoes).lt(cost);
+    button.firstChild.textContent = cost === null ? `${def.name} (MAX)` : `${def.name} (Lv ${level}/${def.max})`;
+    costEl.textContent = cost === null
+      ? `Maxed • ${def.effect}`
+      : `${formatAevon(cost)} Echoes • ${def.effect}`;
+  });
+
+  // Tier 6 / Tier 7 prestige status
+  const echoesDisplay = document.getElementById("echoesDisplay");
+  if (echoesDisplay) {
+    echoesDisplay.textContent = `Echoes: ${formatAevon(state.echoes)} • Bound Echoes: ×${getGlobalEchoMultiplier().toFixed(2)} • Conduit: ×${getAevonConduitMultiplier().toFixed(2)} • Solar: ×${getSolarReversionAevonMultiplier().toFixed(2)}`;
   }
+  const commitSelect = document.getElementById("revertCommitSelect");
+  if (commitSelect) commitSelect.value = state.revertCommitment;
+
+  const totalBoundEchoes = PLANETS.reduce((sum, _, i) => sum + getPlanetBoundEchoes(i), 0);
+  const tier6Summary = document.getElementById("tier6EchoSummary");
+  if (tier6Summary) {
+    tier6Summary.textContent = `${formatAevon(totalBoundEchoes)} Bound Echoes • This planet ×${localEchoMult(getPlanetBoundEchoes(arkPlanetIndex)).toFixed(2)} • Empire ×${getGlobalEchoMultiplier().toFixed(2)}`;
+  }
+
+  const revertBtn = document.getElementById("revertPlanetBtn");
+  if (revertBtn) {
+    const target = arkPlanetIndex;
+    const base = getRevertBaseCost(target);
+    const spend = getRevertAevonSpend(target);
+    const payout = getRevertPayout(target, spend);
+    const planet = getPlanetStateRef(target);
+    const established = !!planet?.frontline?.established;
+    revertBtn.disabled = !established || !canRevertPlanet(target);
+    revertBtn.firstChild.textContent = `Revert ${PLANETS[target] || `Planet ${target + 1}`}`;
+    const costEl = document.getElementById("revertPlanetCost");
+    if (costEl) costEl.textContent = established
+      ? `${formatAevon(spend)} local Aevon + ${formatAevon(base.biomass)} Biomass + ${formatAevon(base.minerals)} Minerals`
+      : 'Establish this planet first';
+    const payoutEl = document.getElementById("revertPlanetPayout");
+    if (payoutEl) payoutEl.textContent = established
+      ? `Payout: +${formatAevon(payout)} Bound Echo on ${PLANETS[target] || `Planet ${target + 1}`} and +${formatAevon(payout)} Echoes. Current local: ${formatAevon(getPlanetBoundEchoes(target))}.`
+      : '';
+  }
+
+  const reversionBtn = document.getElementById("solarReversionBtn");
+  if (reversionBtn) {
+    const unlocked = canSolarReversion();
+    const wiped = totalBoundEchoes;
+    reversionBtn.disabled = !unlocked;
+    const summary = document.getElementById("solarReversionSummary");
+    if (summary) {
+      const progress = state.earthSaved
+        ? `${state.solarReversions} Solar Reversions • Earth saved`
+        : `${state.solarReversions}/${SOLAR_REVERSIONS_TO_SAVE_EARTH} Solar Reversions`;
+      summary.textContent = `${progress} • ${formatAevon(state.wipedEchoes)} Bound Echoes wiped • +${Math.round(state.wipedEchoes * SOLAR_REVERSION_AEVON_PER_WIPED * 100)}% permanent global Aevon • Tier 6 cost ×${D(Math.max(0.01, Math.pow(SOLAR_REVERSION_COST_COMPRESSION, state.solarReversions))).toFixed(2)}`;
+    }
+    const hint = document.getElementById("solarReversionHint");
+    if (hint) hint.textContent = unlocked
+      ? `Wipe all 9 planets and ${formatAevon(wiped)} Bound Echoes for +${Math.round(wiped * SOLAR_REVERSION_AEVON_PER_WIPED * 100)}% permanent global Aevon`
+      : `Revert all 9 planets at least once to unlock (${PLANETS.filter((_, i) => getPlanetBoundEchoes(i) > 0).length}/9)`;
+  }
+
+  const banner = document.getElementById("earthSavedBanner");
+  if (banner) banner.hidden = !state.earthSaved;
 }
 
 const loadedExistingSave = loadGame();
@@ -2940,6 +3260,7 @@ normalizeAevonChain(state);
 normalizeAllFrontlineCheckpoints(state);
 normalizeLinkState(state);
 normalizeResourceState(state);
+normalizeBoundEchoState(state);
 syncLinkedPlanetResources();
 // The top-level state is authoritative for the active planet. An imported save can
 // contain a stale planetStates snapshot, so refresh that snapshot from the imported
@@ -2964,6 +3285,7 @@ if (sessionStorage.getItem('symbiark.importNotice') === '1') {
 }
 captureCurrentPlanetState();
 installAevonChainUI();
+installArkUpgradeUI();
 render();
 renderArkPlanet();
 installLocalSpeedControls();

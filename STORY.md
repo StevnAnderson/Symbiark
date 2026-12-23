@@ -36,7 +36,7 @@ Travel to the next world requires exponentially larger amounts of Biomass, Miner
 
 ## The Aevon Production Chain
 
-Once a planet is established, automated facilities can be built to create Aevon at industrial scale. Each tier creates the tier below it; the first tier produces Aevon directly. In the game, every higher-tier facility creates one facility of the tier below it every second at no resource cost, while building the facilities themselves still costs Biomass, Minerals, and Aevon. Those free auto-created levels never increase the cost of the next player purchase. The chain in the story has eight tiers:
+Once a planet is established, automated facilities can be built to create Aevon at industrial scale. Each tier creates the tier below it, and the first tier produces Aevon directly. Higher-tier facilities create one facility of the tier below every five seconds before bonuses. Every five purchases of a structure type multiply its output by 1.5. Free structures never increase the cost of the next player purchase. The chain in the story has eight tiers.
 
 1. **Inversion Chamber** — produces Aevon directly, using the same containment principle as the apple-and-rat tests.
 2. **Temporal Foundry** — produces Inversion Chambers.
@@ -55,9 +55,9 @@ Later Aevon upgrades use **entropic acceleration** instead of ordinary industry.
 
 ## The goal
 
-The mission ends where it began: with the Sun. If enough Aevon can be produced, the Ark can anchor a rewind of the star itself and return it to a stable, younger state. Billions of people are still waiting on Earth.
+The mission returns to where it began, with the Sun. Proxima Centauri gives the crew a reference for the scale of the task. The Sun has roughly 8.2 times its mass. The Ark builds its reach through successive Solar Reversions. The tenth reversion restores the Sun to a stable, younger state and saves the billions of people still waiting on Earth.
 
-Rewriting reality beyond that is deliberately out of scope for now. First, save the Sun.
+Earth's rescue marks victory. The Ark can continue through further Solar Reversions and pursue future expansions beyond the Sun.
 
 ## Future notes
 
