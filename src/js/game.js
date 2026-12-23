@@ -1200,9 +1200,10 @@ function getAevonChainCost(index) {
   const i = Math.max(0, Math.min(AEVON_CHAIN_TIERS.length - 1, Math.floor(Number(index) || 0)));
   const tier = AEVON_CHAIN_TIERS[i];
   // Only player-purchased levels scale the cost. Free auto-created levels do not.
-  const scale = D(1.6).pow(getAevonChainPurchasedLevel(i));
+  const purchased = getAevonChainPurchasedLevel(i);
+  const scale = D(1.6).pow(purchased);
   return {
-    aevon: scale.times(tier.aevon).ceil(),
+    aevon: i === 0 && purchased === 0 ? D(1) : scale.times(tier.aevon).ceil(),
     biomass: scale.times(tier.biomass).ceil(),
     minerals: scale.times(tier.minerals).ceil()
   };
